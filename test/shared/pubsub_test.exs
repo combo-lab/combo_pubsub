@@ -80,36 +80,41 @@ defmodule Combo.PubSubTest do
     end
 
     @tag pool_size: size
-    test "pool #{size}: subscribe and unsubscribe with metadata", config do
+    test "pool #{size}: subscribe and unsubscribe with sender", config do
       pid = spawn_pid()
       pid2 = spawn_pid()
       assert subscribers(config, config.topic) |> length == 0
 
-      # Subscribe with different metadata variants
-      assert rpc(pid, fn ->
-               PubSub.subscribe(config.pubsub, config.topic, metadata: :custom)
-             end)
+      # Subscribe with the same sender and different metadata
+      assert :ok =
+               rpc(pid, fn ->
+                 PubSub.subscribe(config.pubsub, config.topic, sender: {CustomSender, :custom})
+               end)
 
-      assert rpc(pid, fn ->
-               PubSub.subscribe(config.pubsub, config.topic, metadata: :other)
-             end)
+      assert :ok =
+               rpc(pid, fn ->
+                 PubSub.subscribe(config.pubsub, config.topic, sender: {CustomSender, :other})
+               end)
 
       assert rpc(pid2, fn -> PubSub.subscribe(config.pubsub, config.topic) end)
 
       # Verify all subscriptions exist
       assert length(subscribers(config, config.topic)) == 3
-      assert {pid, :custom} in subscribers(config, config.topic)
-      assert {pid, :other} in subscribers(config, config.topic)
+      assert {pid, [CustomSender | :custom]} in subscribers(config, config.topic)
+      assert {pid, [CustomSender | :other]} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
 
-      # Unsubscribe only the :custom metadata subscription
-      assert rpc(pid, fn -> PubSub.unsubscribe_match(config.pubsub, config.topic, :custom) end)
+      # Unsubscribe only the sender subscription with :custom metadata
+      assert :ok =
+               rpc(pid, fn ->
+                 PubSub.unsubscribe_sender(config.pubsub, config.topic, {CustomSender, :custom})
+               end)
 
       # Verify only :custom was removed, others remain
       assert length(subscribers(config, config.topic)) == 2
-      assert {pid, :other} in subscribers(config, config.topic)
+      assert {pid, [CustomSender | :other]} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
-      refute {pid, :custom} in subscribers(config, config.topic)
+      refute {pid, [CustomSender | :custom]} in subscribers(config, config.topic)
     end
 
     @tag pool_size: size

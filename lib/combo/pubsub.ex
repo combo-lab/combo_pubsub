@@ -231,40 +231,22 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Unsubscribes the caller from the PubSub adapter's topic taking the metadata
+  Unsubscribes the caller from the PubSub adapter's topic taking the sender
   into consideration.
-
-  Unlike `unsubscribe/2`, this function matches on the metadata provided as an
-  option when subscribed. This is useful when you have multiple subscriptions for
-  the same topic with different metadata.
-
-  ## Example
-
-      iex> PubSub.subscribe(:my_pubsub, "users:123", metadata: :fast)
-      :ok
-      iex> PubSub.subscribe(:my_pubsub, "users:123", metadata: :slow)
-      :ok
-      iex> PubSub.unsubscribe_match(:my_pubsub, "users:123", :fast)
-      :ok
-      # Only the :fast subscription is removed, :slow remains active
-
-  """
-  @doc deprecated:
-         "Using custom metadata when subscribing is deprecated, use the `:sender` option of `subscribe/3` instead. See `Combo.PubSub.Sender`."
-  @spec unsubscribe_match(t, topic, term) :: :ok
-  def unsubscribe_match(pubsub, topic, metadata) when is_atom(pubsub) and is_binary(topic) do
-    Registry.unregister_match(pubsub, topic, metadata)
-  end
-
-  @doc """
-  Unsubscribes the caller from the PubSub adapter's topic taking the sender into consideration.
 
   Accepts a `{module, metadata}` tuple, as passed to the `:sender` option of
   `subscribe/3`. Removes all of the caller's subscriptions for the topic whose
   sender module and metadata match, preserving other subscriptions.
 
-  The metadata follows the same pattern-matching rules as `unsubscribe_match/3`.
-  For example, `{MySender, :_}` matches any metadata for `MySender`.
+  Metadata is matched as an ETS match pattern, not only by equality.
+  The atom `:_` matches any value, including within a nested pattern.
+  For example, `{MySender, :_}` matches any metadata for `MySender`, while
+  `{MySender, {:custom, :_}}` matches metadata such as `{:custom, :fast}`
+  and `{:custom, :slow}`. See `Registry.unregister_match/3` for details.
+
+  Other processes' subscriptions, subscriptions to other topics, and plain
+  subscriptions without a sender are not removed. If no subscriptions match,
+  this function still returns `:ok`.
 
   ## Example
 
@@ -280,7 +262,7 @@ defmodule Combo.PubSub do
   @spec unsubscribe_sender(t, topic, {module(), term()}) :: :ok
   def unsubscribe_sender(pubsub, topic, {module, metadata})
       when is_atom(pubsub) and is_binary(topic) and is_atom(module) do
-    unsubscribe_match(pubsub, topic, [module | metadata])
+    Registry.unregister_match(pubsub, topic, [module | metadata])
   end
 
   @doc """

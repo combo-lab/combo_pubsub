@@ -455,7 +455,7 @@ defmodule Combo.PubSub.UnitTest do
       PubSub.subscribe(name, "topic", sender: {TestSender, :fast})
       PubSub.subscribe(name, "topic", sender: {TestSender, :slow})
       PubSub.subscribe(name, "topic", sender: {OtherSender, :fast})
-      PubSub.subscribe(name, "topic", metadata: :fast)
+      PubSub.subscribe(name, "topic")
       PubSub.subscribe(name, "other_topic", sender: {TestSender, :fast})
 
       assert :ok = PubSub.unsubscribe_sender(name, "topic", {TestSender, :fast})
