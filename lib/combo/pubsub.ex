@@ -271,10 +271,10 @@ defmodule Combo.PubSub do
   @spec broadcast(t, topic, message) :: :ok | {:error, term}
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name, dispatcher}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
 
-    with :ok <- adapter.broadcast(name, topic, message, dispatcher) do
-      dispatch(pubsub, :none, topic, message, dispatcher)
+    with :ok <- adapter.broadcast(name, topic, message, __MODULE__) do
+      dispatch(pubsub, :none, topic, message)
     end
   end
 
@@ -295,10 +295,10 @@ defmodule Combo.PubSub do
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    {:ok, {adapter, name, dispatcher}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
 
-    with :ok <- adapter.broadcast(name, topic, message, dispatcher) do
-      dispatch(pubsub, from, topic, message, dispatcher)
+    with :ok <- adapter.broadcast(name, topic, message, __MODULE__) do
+      dispatch(pubsub, from, topic, message)
     end
   end
 
@@ -315,8 +315,7 @@ defmodule Combo.PubSub do
   @spec local_broadcast(t, topic, message) :: :ok
   def local_broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {_adapter, _name, dispatcher}} = Registry.meta(pubsub, :pubsub)
-    dispatch(pubsub, :none, topic, message, dispatcher)
+    dispatch(pubsub, :none, topic, message)
   end
 
   @doc """
@@ -335,8 +334,7 @@ defmodule Combo.PubSub do
   @spec local_broadcast_from(t, pid, topic, message) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    {:ok, {_adapter, _name, dispatcher}} = Registry.meta(pubsub, :pubsub)
-    dispatch(pubsub, from, topic, message, dispatcher)
+    dispatch(pubsub, from, topic, message)
   end
 
   @doc """
@@ -355,8 +353,8 @@ defmodule Combo.PubSub do
   @spec direct_broadcast(node_name, t, topic, message) :: :ok | {:error, term}
   def direct_broadcast(node_name, pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name, dispatcher}} = Registry.meta(pubsub, :pubsub)
-    adapter.direct_broadcast(name, node_name, topic, message, dispatcher)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
+    adapter.direct_broadcast(name, node_name, topic, message, __MODULE__)
   end
 
   @doc """
@@ -397,7 +395,7 @@ defmodule Combo.PubSub do
   """
   @spec node_name(t) :: node_name
   def node_name(pubsub) do
-    {:ok, {adapter, name, _dispatcher}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
     adapter.node_name(name)
   end
 
@@ -424,8 +422,8 @@ defmodule Combo.PubSub do
     Enum.each(states, &finalize_sender/1)
   end
 
-  defp dispatch(pubsub, from, topic, message, dispatcher) do
-    Registry.dispatch(pubsub, topic, {dispatcher, :dispatch, [from, message]})
+  defp dispatch(pubsub, from, topic, message) do
+    Registry.dispatch(pubsub, topic, {__MODULE__, :dispatch, [from, message]})
     :ok
   end
 
