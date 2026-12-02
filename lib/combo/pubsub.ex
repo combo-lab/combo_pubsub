@@ -188,17 +188,24 @@ defmodule Combo.PubSub do
 
     * `:sender` - sets a custom `{module, metadata}` tuple that is called when
       broadcasting a message. See `Combo.PubSub.Sender` for more information.
+      When omitted, messages are sent directly to the subscriber's mailbox.
+      When provided, the value must be a `{module, metadata}` tuple with an atom
+      as the module; otherwise, `ArgumentError` is raised.
 
   """
   @spec subscribe(t, topic, keyword) :: :ok | {:error, term}
   def subscribe(pubsub, topic, opts \\ [])
       when is_atom(pubsub) and is_binary(topic) and is_list(opts) do
     meta =
-      case opts[:sender] do
-        {mod, term} when is_atom(mod) ->
+      case Keyword.fetch(opts, :sender) do
+        {:ok, {mod, term}} when is_atom(mod) ->
           [mod | term]
 
-        _ ->
+        {:ok, other} ->
+          raise ArgumentError,
+                "expected :sender to be a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
+
+        :error ->
           nil
       end
 

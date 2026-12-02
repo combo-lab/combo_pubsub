@@ -86,6 +86,40 @@ defmodule Combo.PubSub.UnitTest do
       assert_receive :subscribed
     end
 
+    test "subscribe/3 rejects invalid sender values without registering a subscription" do
+      name = start_pubsub!()
+
+      invalid_senders = [
+        nil,
+        false,
+        :invalid,
+        TestSender,
+        [],
+        {TestSender},
+        {TestSender, :meta, :extra},
+        {"MySender", :meta},
+        {123, :meta}
+      ]
+
+      for sender <- invalid_senders do
+        assert_raise ArgumentError,
+                     "expected :sender to be a {module, metadata} tuple with an atom module, got: #{inspect(sender)}",
+                     fn -> PubSub.subscribe(name, "topic", sender: sender) end
+
+        assert Registry.lookup(name, "topic") == []
+      end
+    end
+
+    test "subscribe/3 accepts a sender with nil metadata" do
+      name = start_pubsub!(registry_size: 1)
+
+      assert :ok = PubSub.subscribe(name, "topic", sender: {TestSender, nil})
+      :ok = PubSub.broadcast(name, "topic", :hello)
+
+      assert_receive {:sent, nil, :hello, nil}
+      refute_receive :hello
+    end
+
     test "broadcast/3 delivers directly" do
       name = start_pubsub!()
       PubSub.subscribe(name, "topic")
