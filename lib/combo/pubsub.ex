@@ -188,13 +188,8 @@ defmodule Combo.PubSub do
 
   ## Options
 
-   * `:sender` - sets a custom `{module, metadata}` tuple that is called when
-      broadcasting a message. See "Combo.PubSub.Sender" for more information.
-
-    * `:metadata` - DEPRECATED. Use `:sender` instead.
-      provides metadata to be attached to this subscription.
-      The metadata can be used by custom dispatching mechanisms.
-      Metadata in the shape of `[atom | term]` is reserved for senders and raises.
+    * `:sender` - sets a custom `{module, metadata}` tuple that is called when
+      broadcasting a message. See `Combo.PubSub.Sender` for more information.
 
   """
   @spec subscribe(t, topic, keyword) :: :ok | {:error, term}
@@ -206,14 +201,7 @@ defmodule Combo.PubSub do
           [mod | term]
 
         _ ->
-          # TODO: Deprecate me
-          case opts[:metadata] do
-            [mod | _] when is_atom(mod) ->
-              raise "passing metadata in the shape of [module | term] to subscribe is unsupported"
-
-            other ->
-              other
-          end
+          nil
       end
 
     case Registry.register(pubsub, topic, meta) do
