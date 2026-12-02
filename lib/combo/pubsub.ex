@@ -155,8 +155,6 @@ defmodule Combo.PubSub do
       ensure no messages are lost. See the "Safe Pool Size Migration" section
       in the module documentation.
       Defaults to the value of `:pool_size`.
-    * `:dispatcher` - the default dispatcher module for broadcasts.
-      Defaults to `Combo.PubSub`. Can be overridden at the function level.
     * `:group_by` - controls how the underlying `Registry` partitions
       subscriptions, either `:pid` or `:key` (defaults to `:pid`). With
       `:pid`, entries are grouped by subscriber pid — best when topics
@@ -284,8 +282,8 @@ defmodule Combo.PubSub do
     * `topic` - the topic to broadcast to, such as `"users:123"`.
     * `message` - the payload of the broadcast.
 
-  The default dispatcher will broadcast the message to all subscribers except
-  for the process that initiated the broadcast.
+  Broadcasts the message to all subscribers except for the process identified
+  by `from`.
   """
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
@@ -324,8 +322,8 @@ defmodule Combo.PubSub do
     * `topic` - the topic to broadcast to, such as `"users:123"`.
     * `message` - the payload of the broadcast.
 
-  The default dispatcher will broadcast the message to all subscribers except for the
-  process that initiated the broadcast.
+  Broadcasts the message to all subscribers except for the process identified
+  by `from`.
   """
   @spec local_broadcast_from(t, pid, topic, message) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)

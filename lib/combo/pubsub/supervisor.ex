@@ -16,12 +16,12 @@ defmodule Combo.PubSub.Supervisor do
     name = opts[:name]
     adapter = opts[:adapter] || Combo.PubSub.PG
     adapter_name = Module.concat(name, "Adapter")
+    dispatcher = Combo.PubSub
 
     partitions =
       opts[:registry_size] || opts[:pool_size] ||
         System.schedulers_online() |> Kernel./(4) |> Float.ceil() |> trunc()
 
-    dispatcher = Keyword.get(opts, :dispatcher, Combo.PubSub)
     keys = registry_keys(Keyword.get(opts, :group_by, :pid))
 
     registry = [
