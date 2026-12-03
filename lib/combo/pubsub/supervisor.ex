@@ -24,15 +24,15 @@ defmodule Combo.PubSub.Supervisor do
 
     keys = registry_keys(Keyword.get(opts, :group_by, :pid))
 
-    registry = [
+    registry_opts = [
+      name: name,
       meta: [pubsub: {adapter, adapter_name}],
       partitions: partitions,
-      keys: keys,
-      name: name
+      keys: keys
     ]
 
     children = [
-      {Registry, registry},
+      {Registry, registry_opts},
       {adapter, adapter_opts}
     ]
 
