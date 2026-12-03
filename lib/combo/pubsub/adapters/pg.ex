@@ -1,4 +1,4 @@
-defmodule Combo.PubSub.PG do
+defmodule Combo.PubSub.Adapters.PG do
   @moduledoc """
   `Combo.PubSub` adapter based on `:pg`.
 
@@ -73,7 +73,7 @@ defmodule Combo.PubSub.PG do
 
     children =
       for group <- listener_groups do
-        Supervisor.child_spec({Combo.PubSub.PGWorker, {name, group}}, id: group)
+        Supervisor.child_spec({Combo.PubSub.Adapters.PG.Worker, {name, group}}, id: group)
       end
 
     Supervisor.init(children, strategy: :one_for_one)
@@ -91,7 +91,7 @@ defmodule Combo.PubSub.PG do
   end
 end
 
-defmodule Combo.PubSub.PGWorker do
+defmodule Combo.PubSub.Adapters.PG.Worker do
   @moduledoc false
   use GenServer
 
