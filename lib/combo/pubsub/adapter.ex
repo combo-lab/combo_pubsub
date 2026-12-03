@@ -22,25 +22,23 @@ defmodule Combo.PubSub.Adapter do
   @callback child_spec(keyword()) :: Supervisor.child_spec()
 
   @doc """
-  Broadcasts the given topic, message, and dispatcher to all nodes in the
-  cluster (except the current node itself).
+  Broadcasts the message on the given topic to all nodes in the cluster,
+  except the current node itself.
   """
   @callback broadcast(
               adapter_name(),
               topic :: Combo.PubSub.topic(),
-              message :: Combo.PubSub.message(),
-              dispatcher :: Combo.PubSub.dispatcher()
+              message :: Combo.PubSub.message()
             ) :: :ok | {:error, term()}
 
   @doc """
-  Broadcasts the given topic, message, and dispatcher to given node in the
-  cluster (it may point to itself).
+  Broadcasts the message on the given topic to the given node in the cluster
+  (it may point to itself).
   """
   @callback direct_broadcast(
               adapter_name(),
               node_name :: Combo.PubSub.node_name(),
               topic :: Combo.PubSub.topic(),
-              message :: Combo.PubSub.message(),
-              dispatcher :: Combo.PubSub.dispatcher()
+              message :: Combo.PubSub.message()
             ) :: :ok | {:error, term()}
 end

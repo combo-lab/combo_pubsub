@@ -122,7 +122,6 @@ defmodule Combo.PubSub do
   @type t :: atom
   @type topic :: binary
   @type message :: term
-  @type dispatcher :: module
 
   defmodule BroadcastError do
     defexception [:message]
@@ -273,7 +272,7 @@ defmodule Combo.PubSub do
       when is_atom(pubsub) and is_binary(topic) do
     {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
 
-    with :ok <- adapter.broadcast(name, topic, message, __MODULE__) do
+    with :ok <- adapter.broadcast(name, topic, message) do
       dispatch(pubsub, :none, topic, message)
     end
   end
@@ -297,7 +296,7 @@ defmodule Combo.PubSub do
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
     {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
 
-    with :ok <- adapter.broadcast(name, topic, message, __MODULE__) do
+    with :ok <- adapter.broadcast(name, topic, message) do
       dispatch(pubsub, from, topic, message)
     end
   end
@@ -354,7 +353,7 @@ defmodule Combo.PubSub do
   def direct_broadcast(node_name, pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
-    adapter.direct_broadcast(name, node_name, topic, message, __MODULE__)
+    adapter.direct_broadcast(name, node_name, topic, message)
   end
 
   @doc """

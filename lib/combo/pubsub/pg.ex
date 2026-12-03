@@ -14,9 +14,9 @@ defmodule Combo.PubSub.PG do
   def node_name(_), do: node()
 
   @impl true
-  def broadcast(adapter_name, topic, message, dispatcher) do
+  def broadcast(adapter_name, topic, message) do
     pids = pg_members(group(adapter_name))
-    message = forward_to_local(topic, message, dispatcher)
+    message = forward_to_local(topic, message)
 
     for pid <- pids, node(pid) != node() do
       send(pid, message)
@@ -26,13 +26,13 @@ defmodule Combo.PubSub.PG do
   end
 
   @impl true
-  def direct_broadcast(adapter_name, node_name, topic, message, dispatcher) do
-    send({group(adapter_name), node_name}, {:forward_to_local, topic, message, dispatcher})
+  def direct_broadcast(adapter_name, node_name, topic, message) do
+    send({group(adapter_name), node_name}, forward_to_local(topic, message))
     :ok
   end
 
-  defp forward_to_local(topic, message, dispatcher) do
-    {:forward_to_local, topic, message, dispatcher}
+  defp forward_to_local(topic, message) do
+    {:forward_to_local, topic, message}
   end
 
   defp group(adapter_name) do
@@ -107,8 +107,8 @@ defmodule Combo.PubSub.PGWorker do
   end
 
   @impl true
-  def handle_info({:forward_to_local, topic, message, dispatcher}, pubsub) do
-    Registry.dispatch(pubsub, topic, {dispatcher, :dispatch, [:none, message]})
+  def handle_info({:forward_to_local, topic, message}, pubsub) do
+    Registry.dispatch(pubsub, topic, {Combo.PubSub, :dispatch, [:none, message]})
     {:noreply, pubsub}
   end
 
