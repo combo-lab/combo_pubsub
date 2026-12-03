@@ -1,8 +1,6 @@
 defmodule Combo.PubSub.Adapters.PG do
   @moduledoc """
   `Combo.PubSub` adapter based on `:pg`.
-
-  It runs on Distributed Erlang and is the default adapter.
   """
 
   @behaviour Combo.PubSub.Adapter

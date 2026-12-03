@@ -118,10 +118,10 @@ defmodule Combo.PubSub do
   To decrease the pool size, follow the same process in reverse order.
   """
 
-  @type node_name :: atom | binary
-  @type t :: atom
-  @type topic :: binary
-  @type message :: term
+  @type node_name :: atom() | binary()
+  @type t :: atom()
+  @type topic :: binary()
+  @type message :: term()
 
   defmodule BroadcastError do
     defexception [:message]

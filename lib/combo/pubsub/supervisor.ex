@@ -16,6 +16,7 @@ defmodule Combo.PubSub.Supervisor do
     name = opts[:name]
     adapter = opts[:adapter] || Combo.PubSub.Adapters.PG
     adapter_name = Module.concat(name, "Adapter")
+    adapter_opts = Keyword.put(opts, :adapter_name, adapter_name)
 
     partitions =
       opts[:registry_size] || opts[:pool_size] ||
@@ -32,7 +33,7 @@ defmodule Combo.PubSub.Supervisor do
 
     children = [
       {Registry, registry},
-      {adapter, Keyword.put(opts, :adapter_name, adapter_name)}
+      {adapter, adapter_opts}
     ]
 
     Supervisor.init(children, strategy: :rest_for_one)
