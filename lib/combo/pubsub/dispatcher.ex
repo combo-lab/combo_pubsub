@@ -21,7 +21,7 @@ defmodule Combo.PubSub.Dispatcher do
     Enum.each(states, &finalize_sender/1)
   end
 
-  defp dispatch_with_optional_sender(pid, [module | meta], message, acc) when is_atom(module) do
+  defp dispatch_with_optional_sender(pid, {module, meta}, message, acc) when is_atom(module) do
     state = Map.get(acc, module, nil)
     new_state = module.send(pid, meta, message, state)
     Map.put(acc, module, new_state)

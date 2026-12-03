@@ -100,8 +100,8 @@ defmodule Combo.PubSubTest do
 
       # Verify all subscriptions exist
       assert length(subscribers(config, config.topic)) == 3
-      assert {pid, [CustomSender | :custom]} in subscribers(config, config.topic)
-      assert {pid, [CustomSender | :other]} in subscribers(config, config.topic)
+      assert {pid, {CustomSender, :custom}} in subscribers(config, config.topic)
+      assert {pid, {CustomSender, :other}} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
 
       # Unsubscribe only the sender subscription with :custom metadata
@@ -112,9 +112,9 @@ defmodule Combo.PubSubTest do
 
       # Verify only :custom was removed, others remain
       assert length(subscribers(config, config.topic)) == 2
-      assert {pid, [CustomSender | :other]} in subscribers(config, config.topic)
+      assert {pid, {CustomSender, :other}} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
-      refute {pid, [CustomSender | :custom]} in subscribers(config, config.topic)
+      refute {pid, {CustomSender, :custom}} in subscribers(config, config.topic)
     end
 
     @tag pool_size: size

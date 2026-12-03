@@ -198,7 +198,7 @@ defmodule Combo.PubSub do
     meta =
       case Keyword.fetch(opts, :sender) do
         {:ok, {mod, term}} when is_atom(mod) ->
-          [mod | term]
+          {mod, term}
 
         {:ok, other} ->
           raise ArgumentError,
@@ -254,7 +254,7 @@ defmodule Combo.PubSub do
   @spec unsubscribe_sender(t, topic, {module(), term()}) :: :ok
   def unsubscribe_sender(pubsub, topic, {module, metadata})
       when is_atom(pubsub) and is_binary(topic) and is_atom(module) do
-    Registry.unregister_match(pubsub, topic, [module | metadata])
+    Registry.unregister_match(pubsub, topic, {module, metadata})
   end
 
   @doc """
