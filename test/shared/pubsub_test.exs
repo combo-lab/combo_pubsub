@@ -107,7 +107,7 @@ defmodule Combo.PubSubTest do
       # Unsubscribe only the sender subscription with :custom metadata
       assert :ok =
                rpc(pid, fn ->
-                 PubSub.unsubscribe_sender(config.pubsub, config.topic, {CustomSender, :custom})
+                 PubSub.unsubscribe(config.pubsub, config.topic, sender: {CustomSender, :custom})
                end)
 
       # Verify only :custom was removed, others remain

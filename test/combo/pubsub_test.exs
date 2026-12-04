@@ -406,7 +406,7 @@ defmodule Combo.PubSub.UnitTest do
       refute_received {:sent, :meta, :hello, _}
     end
 
-    test "unsubscribe_sender removes only the caller's matching sender subscriptions" do
+    test "unsubscribe/3 removes only the caller's matching sender subscriptions" do
       name = start_pubsub!(registry_size: 1)
       parent = self()
 
@@ -425,7 +425,7 @@ defmodule Combo.PubSub.UnitTest do
       PubSub.subscribe(name, "topic")
       PubSub.subscribe(name, "other_topic", sender: {TestSender, :fast})
 
-      assert :ok = PubSub.unsubscribe_sender(name, "topic", {TestSender, :fast})
+      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :fast})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :slow, :hello, _}
@@ -438,29 +438,59 @@ defmodule Combo.PubSub.UnitTest do
       assert_receive {:sent, :fast, :other_hello, nil}
     end
 
-    test "unsubscribe_sender matches metadata patterns" do
+    test "unsubscribe/3 matches metadata patterns" do
       name = start_pubsub!(registry_size: 1)
 
       PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :fast}})
       PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :slow}})
       PubSub.subscribe(name, "topic", sender: {TestSender, :other})
 
-      assert :ok = PubSub.unsubscribe_sender(name, "topic", {TestSender, {:custom, :_}})
+      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, {:custom, :_}})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :other, :hello, nil}
       refute_received {:sent, {:custom, _}, :hello, _}
 
-      assert :ok = PubSub.unsubscribe_sender(name, "topic", {TestSender, :_})
+      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :_})
       PubSub.local_broadcast(name, "topic", :after_unsubscribe)
       refute_received {:sent, _, :after_unsubscribe, _}
     end
 
-    test "unsubscribe_sender with no match leaves subscriptions active" do
+    test "unsubscribe/3 rejects invalid options without removing subscriptions" do
+      name = start_pubsub!()
+      PubSub.subscribe(name, "topic")
+      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      subscriptions = MapSet.new(Registry.lookup(name, "topic"))
+
+      invalid_options = [
+        [],
+        nil,
+        :invalid,
+        [sender: nil],
+        [sender: TestSender],
+        [sender: {"MySender", :meta}],
+        [sender: {TestSender}],
+        [sender: {TestSender, :meta, :extra}],
+        [sendre: {TestSender, :meta}],
+        [sender: {TestSender, :meta}, unknown: true],
+        [sender: {TestSender, :meta}, sender: {TestSender, :other}]
+      ]
+
+      for opts <- invalid_options do
+        assert_raise ArgumentError, fn -> PubSub.unsubscribe(name, "topic", opts) end
+        assert MapSet.new(Registry.lookup(name, "topic")) == subscriptions
+      end
+
+      :ok = PubSub.local_broadcast(name, "topic", :hello)
+      assert_receive :hello
+      assert_receive {:sent, :meta, :hello, nil}
+    end
+
+    test "unsubscribe/3 with no match leaves subscriptions active" do
       name = start_pubsub!()
       PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
 
-      assert :ok = PubSub.unsubscribe_sender(name, "topic", {TestSender, :missing})
+      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :missing})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, nil}

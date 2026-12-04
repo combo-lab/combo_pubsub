@@ -215,7 +215,9 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Unsubscribes the caller from the topic on the pubsub server.
+  Removes all of the caller's subscriptions for the topic on the pubsub server.
+
+  To remove only subscriptions matching a sender, use `unsubscribe/3`.
   """
   @spec unsubscribe(t, topic) :: :ok
   def unsubscribe(pubsub, topic) when is_atom(pubsub) and is_binary(topic) do
@@ -223,12 +225,15 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Unsubscribes the caller from the PubSub adapter's topic taking the sender
-  into consideration.
+  Removes the caller's subscriptions for the topic that match the given sender.
 
-  Accepts a `{module, metadata}` tuple, as passed to the `:sender` option of
-  `subscribe/3`. Removes all of the caller's subscriptions for the topic whose
-  sender module and metadata match, preserving other subscriptions.
+  Requires exactly one option, `sender: {module, metadata}`, using the same
+  tuple format as `subscribe/3`. Removes all of the caller's subscriptions for
+  the topic whose sender module and metadata match, preserving other subscriptions.
+
+  Missing, duplicate, unknown, or malformed options raise `ArgumentError` without
+  removing any subscriptions. To remove all subscriptions for the topic, use
+  `unsubscribe/2` instead.
 
   Metadata is matched as an ETS match pattern, not only by equality.
   The atom `:_` matches any value, including within a nested pattern.
@@ -246,15 +251,21 @@ defmodule Combo.PubSub do
       :ok
       iex> PubSub.subscribe(:my_pubsub, "users:123", sender: {MySender, :slow})
       :ok
-      iex> PubSub.unsubscribe_sender(:my_pubsub, "users:123", {MySender, :fast})
+      iex> PubSub.unsubscribe(:my_pubsub, "users:123", sender: {MySender, :fast})
       :ok
       # Only the :fast subscription is removed, :slow remains active
 
   """
-  @spec unsubscribe_sender(t, topic, {module(), term()}) :: :ok
-  def unsubscribe_sender(pubsub, topic, {module, metadata})
-      when is_atom(pubsub) and is_binary(topic) and is_atom(module) do
-    Registry.unregister_match(pubsub, topic, {module, metadata})
+  @spec unsubscribe(t, topic, keyword) :: :ok
+  def unsubscribe(pubsub, topic, opts) when is_atom(pubsub) and is_binary(topic) do
+    case opts do
+      [sender: {module, metadata}] when is_atom(module) ->
+        Registry.unregister_match(pubsub, topic, {module, metadata})
+
+      other ->
+        raise ArgumentError,
+              "expected exactly one :sender option containing a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
+    end
   end
 
   @doc """
