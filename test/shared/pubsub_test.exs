@@ -216,7 +216,7 @@ defmodule Combo.PubSubTest do
     assert_ets_duplicate_count(config.pubsub, 2)
 
     assert :persistent_term.get(config.adapter_name) ==
-             {config.adapter_name, :"#{config.adapter_name}_2", :"#{config.adapter_name}_3",
+             {:"#{config.adapter_name}_1", :"#{config.adapter_name}_2", :"#{config.adapter_name}_3",
               :"#{config.adapter_name}_4"}
   end
 
@@ -226,7 +226,7 @@ defmodule Combo.PubSubTest do
     assert_ets_duplicate_count(config.pubsub, 3)
 
     assert :persistent_term.get(config.adapter_name) ==
-             {config.adapter_name, :"#{config.adapter_name}_2", :"#{config.adapter_name}_3"}
+             {:"#{config.adapter_name}_1", :"#{config.adapter_name}_2", :"#{config.adapter_name}_3"}
   end
 
   defp assert_ets_duplicate_count(pubsub, count) do

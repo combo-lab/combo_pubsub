@@ -21,6 +21,19 @@ defmodule Combo.PubSub.UnitTest do
                "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"
     end
 
+    test "a single PG worker uses the _1 suffix" do
+      pubsub = name()
+      start_supervised!({PubSub, name: pubsub, pool_size: 1})
+      adapter_name = Module.concat(pubsub, "Adapter")
+      group = :"#{adapter_name}_1"
+
+      assert :persistent_term.get(adapter_name) == {group}
+      worker = Process.whereis(group)
+      assert is_pid(worker)
+      assert worker in :pg.get_local_members(PubSub, group)
+      assert Process.whereis(adapter_name) == nil
+    end
+
     defp name do
       :"#{__MODULE__}_#{:crypto.strong_rand_bytes(8) |> Base.encode16()}"
     end
