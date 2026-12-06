@@ -50,15 +50,15 @@ defmodule Combo.PubSub.Adapters.PG do
     pool_size = Keyword.get(opts, :pool_size, 1)
     broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
 
-    if pool_size < broadcast_pool_size do
-      {:error,
-       "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"}
-    else
+    if pool_size >= broadcast_pool_size do
       adapter_name = Keyword.fetch!(opts, :adapter_name)
 
       Supervisor.start_link(__MODULE__, {name, adapter_name, pool_size, broadcast_pool_size},
         name: :"#{adapter_name}_supervisor"
       )
+    else
+      {:error,
+       "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"}
     end
   end
 
