@@ -1,6 +1,90 @@
 defmodule Combo.PubSub.Adapters.PG do
   @moduledoc """
-  `Combo.PubSub` adapter based on `:pg`.
+  The adapter based on `:pg`.
+
+  It uses Distributed Erlang and `:pg` to propagate messages between connected
+  nodes. Its `:pool_size` option controls the number of adapter workers per node
+  and defaults to `1`.
+
+  Configure the same `:pool_size` on all nodes, except during the staged migration
+  described below. Avoid deriving it from `System.schedulers_online/0`, since
+  nodes may have different numbers of schedulers.
+
+  ## Safe pool size migration (when using `Combo.PubSub.Adapters.PG` adapter)
+
+  When you need to change the pool size in a running cluster, you can use the
+  `broadcast_pool_size` option to ensure no messages are lost during deployment.
+  This is particularly important when increasing the pool size.
+
+  Here's how to safely increase the pool size from 1 to 2:
+
+  1. Initial state - Current configuration with `pool_size: 1`:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 1}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Initial State"
+          subgraph "Node 1"
+              A1[Shard 1<br/>Broadcast & Receive]
+          end
+          subgraph "Node 2"
+              B1[Shard 1<br/>Broadcast & Receive]
+          end
+          A1 <--> B1
+      end
+  ```
+
+  2. First deployment - Set the new pool size but keep broadcasting on the old size:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "First Deployment"
+          subgraph "Node 1"
+              A1[Shard 1<br/>Broadcast & Receive]
+              A2[Shard 2<br/>Broadcast & Receive]
+          end
+          subgraph "Node 2"
+              B1[Shard 1<br/>Broadcast & Receive]
+              B2[Shard 2<br/>Receive Only]
+          end
+          A1 <--> B1
+          A2 --> B2
+      end
+  ```
+
+  3. Final deployment - All nodes running with new pool size:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 2}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Final State"
+          subgraph "Node 1"
+              A1[Shard 1<br/>Broadcast & Receive]
+              A2[Shard 2<br/>Broadcast & Receive]
+          end
+          subgraph "Node 2"
+              B1[Shard 1<br/>Broadcast & Receive]
+              B2[Shard 2<br/>Broadcast & Receive]
+          end
+          A1 <--> B1
+          A2 <--> B2
+      end
+  ```
+
+  This two-step process ensures that:
+
+  - All nodes can receive messages from both old and new pool sizes.
+  - No messages are lost during the transition.
+  - The cluster remains fully functional throughout the deployment.
+
+  To decrease the pool size, follow the same process in reverse order.
   """
 
   @behaviour Combo.PubSub.Adapter

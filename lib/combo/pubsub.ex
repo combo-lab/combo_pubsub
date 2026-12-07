@@ -28,94 +28,14 @@ defmodule Combo.PubSub do
 
   ## Adapters
 
-  Combo PubSub was designed to be flexible and support multiple backends. There
-  is one built-in backend:
+  Adapters propagate messages between nodes. Select an adapter with the
+  `:adapter` option when starting a PubSub server.
 
-    * `Combo.PubSub.Adapters.PG` - the default adapter that ships as part of
-      `Combo.PubSub`. It runs on Distributed Erlang, directly exchanging
-      notifications between servers. It supports a `:pool_size` option to be
-      given alongside the name, defaults to `1`. Note the `:pool_size` must
-      be the same throughout the cluster, therefore don't configure the pool
-      size based on `System.schedulers_online/0`, especially if you are using
-      machines with different specs.
+  The built-in adapter is `Combo.PubSub.Adapters.PG`, which is also the default.
+  See its module doc for more information.
 
-  See `Combo.PubSub.Adapter` to implement a custom adapter.
-
-  ## Safe pool size migration (when using `Combo.PubSub.Adapters.PG` adapter)
-
-  When you need to change the pool size in a running cluster, you can use the
-  `broadcast_pool_size` option to ensure no messages are lost during deployment.
-  This is particularly important when increasing the pool size.
-
-  Here's how to safely increase the pool size from 1 to 2:
-
-  1. Initial state - Current configuration with `pool_size: 1`:
-  ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 1}
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Initial State"
-          subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-      end
-  ```
-
-  2. First deployment - Set the new pool size but keep broadcasting on the old size:
-  ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "First Deployment"
-          subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
-              A2[Shard 2<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
-              B2[Shard 2<br/>Receive Only]
-          end
-          A1 <--> B1
-          A2 --> B2
-      end
-  ```
-
-  3. Final deployment - All nodes running with new pool size:
-  ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2}
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Final State"
-          subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
-              A2[Shard 2<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
-              B2[Shard 2<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-          A2 <--> B2
-      end
-  ```
-
-  This two-step process ensures that:
-
-  - All nodes can receive messages from both old and new pool sizes.
-  - No messages are lost during the transition.
-  - The cluster remains fully functional throughout the deployment.
-
-  To decrease the pool size, follow the same process in reverse order.
+  And, see `Combo.PubSub.Adapter` for the behaviour required to implement
+  a custom adapter.
   """
 
   @type node_name :: atom() | binary()
