@@ -3,22 +3,26 @@ defmodule Combo.PubSub.Adapters.PG do
   The adapter based on `:pg`.
 
   It uses Distributed Erlang and `:pg` to propagate messages between connected
-  nodes. Its `:pool_size` option controls the number of adapter workers per node
+  nodes.
+
+  Its `:pool_size` option controls the number of adapter workers per node
   and defaults to `1`.
 
   Configure the same `:pool_size` on all nodes, except during the staged migration
   described below. Avoid deriving it from `System.schedulers_online/0`, since
   nodes may have different numbers of schedulers.
 
-  ## Safe pool size migration (when using `Combo.PubSub.Adapters.PG` adapter)
+  ## Safe migration for pool size
 
   When you need to change the pool size in a running cluster, you can use the
-  `broadcast_pool_size` option to ensure no messages are lost during deployment.
-  This is particularly important when increasing the pool size.
+  `:broadcast_pool_size` option to ensure no messages are lost during the
+  migration.
 
-  Here's how to safely increase the pool size from 1 to 2:
+  ### Increasing the pool size
 
-  1. Initial state - Current configuration with `pool_size: 1`:
+  Let's say we want to increase the pool size from `1` to `2` for two nodes.
+
+  1. All nodes running with `pool_size: 1`:
   ```elixir
   {Combo.PubSub, name: :my_pubsub, pool_size: 1}
   ```
@@ -27,68 +31,184 @@ defmodule Combo.PubSub.Adapters.PG do
   graph TD
       subgraph "Initial State"
           subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
+              A1[Worker 1<br/>Broadcast & Receive]
           end
           subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
+              B1[Worker 1<br/>Broadcast & Receive]
           end
           A1 <--> B1
       end
   ```
 
-  2. First deployment - Set the new pool size but keep broadcasting on the old size:
+  2. All nodes running with new pool size but keep broadcasting on the old size:
   ```elixir
   {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
   ```
 
   ```mermaid
   graph TD
-      subgraph "First Deployment"
+      subgraph "Deploy Node1"
           subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
-              A2[Shard 2<br/>Broadcast & Receive]
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Receive]
           end
           subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
-              B2[Shard 2<br/>Receive Only]
+              B1[Worker 1<br/>Broadcast & Receive]
           end
           A1 <--> B1
-          A2 --> B2
       end
   ```
 
-  3. Final deployment - All nodes running with new pool size:
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node2"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Receive]
+          end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Receive]
+          end
+          A1 <--> B1
+      end
+  ```
+
+  3. All nodes running with new pool size:
   ```elixir
   {Combo.PubSub, name: :my_pubsub, pool_size: 2}
   ```
 
   ```mermaid
   graph TD
-      subgraph "Final State"
+      subgraph "Deploy Node 1"
           subgraph "Node 1"
-              A1[Shard 1<br/>Broadcast & Receive]
-              A2[Shard 2<br/>Broadcast & Receive]
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Broadcast & Receive]
           end
           subgraph "Node 2"
-              B1[Shard 1<br/>Broadcast & Receive]
-              B2[Shard 2<br/>Broadcast & Receive]
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Receive]
+          end
+          A1 <--> B1
+          A2  --> B2
+      end
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node 2"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Broadcast & Receive]
+          end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Broadcast & Receive]
           end
           A1 <--> B1
           A2 <--> B2
       end
   ```
 
-  This two-step process ensures that:
+  ### Decreasing the pool size
 
-  - All nodes can receive messages from both old and new pool sizes.
-  - No messages are lost during the transition.
-  - The cluster remains fully functional throughout the deployment.
+  Let's say we want to decrease the pool size from `2` to `1` for two nodes.
 
-  To decrease the pool size, follow the same process in reverse order.
+  1. All nodes running with `pool_size: 2`:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 2}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Initial State"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Broadcast & Receive]
+          end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Broadcast & Receive]
+          end
+          A1 <--> B1
+          A2 <--> B2
+      end
+  ```
+
+  2. All nodes running with old pool size but keep broadcasting on the new size:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node 1"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Receive]
+          end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Broadcast & Receive]
+          end
+          A1 <--> B1
+          A2 <--- B2
+      end
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node2"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+              A2[Worker 2<br/>Receive]
+          end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Receive]
+          end
+          A1 <--> B1
+      end
+  ```
+
+  3. All nodes running with new pool size:
+  ```elixir
+  {Combo.PubSub, name: :my_pubsub, pool_size: 1}
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node 1"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+               end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+              B2[Worker 2<br/>Receive]
+          end
+          A1 <--> B1
+      end
+  ```
+
+  ```mermaid
+  graph TD
+      subgraph "Deploy Node 2"
+          subgraph "Node 1"
+              A1[Worker 1<br/>Broadcast & Receive]
+           end
+          subgraph "Node 2"
+              B1[Worker 1<br/>Broadcast & Receive]
+           end
+          A1 <--> B1
+       end
+  ```
+
   """
 
   @behaviour Combo.PubSub.Adapter
   use Supervisor
+  alias __MODULE__.Worker
 
   ## Adapter callbacks
 
@@ -97,7 +217,8 @@ defmodule Combo.PubSub.Adapters.PG do
 
   @impl true
   def broadcast(adapter_name, topic, message) do
-    pids = pg_members(group(adapter_name))
+    broadcast_group = select_broadcast_group(adapter_name)
+    pids = members(broadcast_group)
     message = forward_to_local(topic, message)
 
     for pid <- pids, node(pid) != node() do
@@ -108,8 +229,11 @@ defmodule Combo.PubSub.Adapters.PG do
   end
 
   @impl true
-  def direct_broadcast(adapter_name, node_name, topic, message) do
-    send({group(adapter_name), node_name}, forward_to_local(topic, message))
+  def direct_broadcast(adapter_name, node, topic, message) do
+    broadcast_group = select_broadcast_group(adapter_name)
+    worker = build_worker_name(broadcast_group)
+    message = forward_to_local(topic, message)
+    send({worker, node}, message)
     :ok
   end
 
@@ -117,28 +241,22 @@ defmodule Combo.PubSub.Adapters.PG do
     {:forward_to_local, topic, message}
   end
 
-  defp group(adapter_name) do
-    groups = :persistent_term.get(adapter_name)
-    elem(groups, :erlang.phash2(self(), tuple_size(groups)))
-  end
-
-  defp pg_members(group) do
-    :pg.get_members(Combo.PubSub, group)
-  end
-
   ## Supervisor callbacks
 
   @doc false
   def start_link(opts) do
-    name = Keyword.fetch!(opts, :name)
+    pubsub = Keyword.fetch!(opts, :name)
     pool_size = Keyword.get(opts, :pool_size, 1)
     broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
 
     if pool_size >= broadcast_pool_size do
       adapter_name = Keyword.fetch!(opts, :adapter_name)
+      supervisor_name = Module.concat(adapter_name, "Supervisor")
 
-      Supervisor.start_link(__MODULE__, {name, adapter_name, pool_size, broadcast_pool_size},
-        name: :"#{adapter_name}_supervisor"
+      Supervisor.start_link(
+        __MODULE__,
+        {pubsub, adapter_name, pool_size, broadcast_pool_size},
+        name: supervisor_name
       )
     else
       {:error,
@@ -147,24 +265,47 @@ defmodule Combo.PubSub.Adapters.PG do
   end
 
   @impl true
-  def init({name, adapter_name, pool_size, broadcast_pool_size}) do
-    listener_groups = groups(adapter_name, pool_size)
-    broadcast_groups = groups(adapter_name, broadcast_pool_size)
+  def init({pubsub, adapter_name, pool_size, broadcast_pool_size}) do
+    listener_groups = build_group_names(adapter_name, pool_size)
+    broadcast_groups = build_group_names(adapter_name, broadcast_pool_size)
 
-    :persistent_term.put(adapter_name, List.to_tuple(broadcast_groups))
+    persistent_broadcast_groups(adapter_name, broadcast_groups)
 
     children =
       for group <- listener_groups do
-        Supervisor.child_spec({Combo.PubSub.Adapters.PG.Worker, {name, group}}, id: group)
+        worker = build_worker_name(group)
+        Supervisor.child_spec({Worker, {pubsub, group, worker}}, id: worker)
       end
 
     Supervisor.init(children, strategy: :one_for_one)
   end
 
-  defp groups(adapter_name, pool_size) do
-    for number <- 1..pool_size do
-      :"#{adapter_name}_#{number}"
-    end
+  defp build_group_names(adapter_name, pool_size) do
+    for number <- 1..pool_size, do: build_group_name(adapter_name, number)
+  end
+
+  defp build_group_name(adapter, number), do: Module.concat(adapter, "Group#{number}")
+  defp build_worker_name(group), do: Module.concat(group, "Worker")
+
+  defp persistent_broadcast_groups(adapter_name, broadcast_groups) do
+    # convert the list to a tuple for faster access
+    broadcast_groups_tuple = List.to_tuple(broadcast_groups)
+    :persistent_term.put(adapter_name, broadcast_groups_tuple)
+  end
+
+  defp select_broadcast_group(adapter_name) do
+    broadcast_groups_tuple = :persistent_term.get(adapter_name)
+    index = :erlang.phash2(self(), tuple_size(broadcast_groups_tuple))
+    elem(broadcast_groups_tuple, index)
+  end
+
+  @doc false
+  def join_group(group) do
+    :pg.join(Combo.PubSub, group, self())
+  end
+
+  defp members(group) do
+    :pg.get_members(Combo.PubSub, group)
   end
 end
 
@@ -172,29 +313,28 @@ defmodule Combo.PubSub.Adapters.PG.Worker do
   @moduledoc false
   use GenServer
 
+  alias Combo.PubSub.Adapters.PG
+  alias Combo.PubSub.Dispatcher
+
   @doc false
-  def start_link({name, group}) do
-    GenServer.start_link(__MODULE__, {name, group}, name: group)
+  def start_link({pubsub, group, worker}) do
+    GenServer.start_link(__MODULE__, {pubsub, group}, name: worker)
   end
 
   @impl true
-  def init({name, group}) do
-    :ok = pg_join(group)
-    {:ok, name}
+  def init({pubsub, group}) do
+    :ok = PG.join_group(group)
+    {:ok, pubsub}
   end
 
   @impl true
   def handle_info({:forward_to_local, topic, message}, pubsub) do
-    Registry.dispatch(pubsub, topic, {Combo.PubSub.Dispatcher, :dispatch, [:none, message]})
+    Registry.dispatch(pubsub, topic, {Dispatcher, :dispatch, [:none, message]})
     {:noreply, pubsub}
   end
 
   @impl true
   def handle_info(_, pubsub) do
     {:noreply, pubsub}
-  end
-
-  defp pg_join(group) do
-    :ok = :pg.join(Combo.PubSub, group, self())
   end
 end
