@@ -3,28 +3,28 @@ defmodule Combo.PubSub.Supervisor do
   use Supervisor
 
   def start_link(opts) do
-    name =
+    pubsub =
       opts[:name] ||
         raise ArgumentError, "the :name option is required when starting Combo.PubSub"
 
-    sup_name = Module.concat(name, "Supervisor")
+    sup_name = Module.concat(pubsub, "Supervisor")
     Supervisor.start_link(__MODULE__, opts, name: sup_name)
   end
 
   @impl true
   def init(opts) do
     opts = Keyword.validate!(opts, [:name, registry: [], adapter: Combo.PubSub.Adapters.PG])
-    name = opts[:name]
+    pubsub = opts[:name]
     {adapter, adapter_opts} = normalize_adapter(opts[:adapter])
-    adapter_name = Module.concat(name, "Adapter")
-    adapter_opts = Keyword.merge(adapter_opts, name: adapter_name, pubsub: name)
+    adapter_name = Module.concat(pubsub, "Adapter")
+    adapter_opts = Keyword.merge(adapter_opts, name: adapter_name, pubsub: pubsub)
 
     registry = Keyword.validate!(opts[:registry], [:partitions, :group_by])
     partitions = Keyword.get_lazy(registry, :partitions, &registry_default_partitions/0)
     keys = registry_keys(Keyword.get(registry, :group_by, :pid))
 
     registry_opts = [
-      name: name,
+      name: pubsub,
       meta: [adapter: {adapter, adapter_name}],
       partitions: partitions,
       keys: keys
