@@ -213,6 +213,8 @@ defmodule Combo.PubSub.Adapters.PG do
   use Supervisor
   alias __MODULE__.Worker
 
+  @type option :: {:pool_size, pos_integer()} | {:broadcast_pool_size, pos_integer()}
+
   ## Adapter callbacks
 
   @impl true

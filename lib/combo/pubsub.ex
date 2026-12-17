@@ -43,6 +43,10 @@ defmodule Combo.PubSub do
   @type topic :: binary()
   @type message :: term()
 
+  @type registry_option :: {:partitions, pos_integer()} | {:group_by, :pid | :key}
+  @type adapter :: module() | {module(), keyword()}
+  @type option :: {:name, t()} | {:registry, [registry_option()]} | {:adapter, adapter()}
+
   defmodule BroadcastError do
     defexception [:message]
 
@@ -77,7 +81,7 @@ defmodule Combo.PubSub do
       v1.19 or later. See `Registry.start_link/1` for the trade-offs.
 
   """
-  @spec child_spec(keyword) :: Supervisor.child_spec()
+  @spec child_spec([option()]) :: Supervisor.child_spec()
   defdelegate child_spec(options), to: Combo.PubSub.Supervisor
 
   @doc """
