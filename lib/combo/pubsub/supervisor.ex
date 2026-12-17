@@ -13,13 +13,13 @@ defmodule Combo.PubSub.Supervisor do
 
   @impl true
   def init(opts) do
+    opts = Keyword.validate!(opts, [:name, registry: [], adapter: Combo.PubSub.Adapters.PG])
     name = opts[:name]
-    adapter = opts[:adapter] || Combo.PubSub.Adapters.PG
+    {adapter, adapter_opts} = normalize_adapter(opts[:adapter])
     adapter_name = Module.concat(name, "Adapter")
-    {registry, opts} = Keyword.pop(opts, :registry, [])
-    adapter_opts = Keyword.put(opts, :adapter_name, adapter_name)
+    adapter_opts = Keyword.merge(adapter_opts, name: adapter_name, pubsub: name)
 
-    registry = Keyword.validate!(registry, [:partitions, :group_by])
+    registry = Keyword.validate!(opts[:registry], [:partitions, :group_by])
     partitions = Keyword.get_lazy(registry, :partitions, &registry_default_partitions/0)
     keys = registry_keys(Keyword.get(registry, :group_by, :pid))
 
@@ -37,6 +37,11 @@ defmodule Combo.PubSub.Supervisor do
 
     Supervisor.init(children, strategy: :rest_for_one)
   end
+
+  defp normalize_adapter(module) when is_atom(module), do: {module, []}
+
+  defp normalize_adapter({module, opts}) when is_atom(module) and is_list(opts),
+    do: {module, opts}
 
   defp registry_default_partitions do
     ceil(System.schedulers_online() / 4)

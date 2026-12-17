@@ -6,7 +6,8 @@ defmodule Combo.PubSub.Adapters.PG do
   nodes.
 
   Its `:pool_size` option controls the number of adapter workers per node
-  and defaults to `1`.
+  and defaults to `1`. The `:broadcast_pool_size` option sets the number of
+  groups used for broadcasting and defaults to `:pool_size`.
 
   Configure the same `:pool_size` on all nodes, except during the staged migration
   described below. Avoid deriving it from `System.schedulers_online/0`, since
@@ -24,7 +25,7 @@ defmodule Combo.PubSub.Adapters.PG do
 
   1. All nodes running with `pool_size: 1`:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 1}
+  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 1}}
   ```
 
   ```mermaid
@@ -42,7 +43,8 @@ defmodule Combo.PubSub.Adapters.PG do
 
   2. All nodes running with new pool size but keep broadcasting on the old size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
+  {Combo.PubSub, name: :my_pubsub,
+   adapter: {Combo.PubSub.Adapters.PG, pool_size: 2, broadcast_pool_size: 1}}
   ```
 
   ```mermaid
@@ -76,7 +78,7 @@ defmodule Combo.PubSub.Adapters.PG do
 
   3. All nodes running with new pool size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2}
+  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 2}}
   ```
 
   ```mermaid
@@ -117,7 +119,7 @@ defmodule Combo.PubSub.Adapters.PG do
 
   1. All nodes running with `pool_size: 2`:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2}
+  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 2}}
   ```
 
   ```mermaid
@@ -138,7 +140,8 @@ defmodule Combo.PubSub.Adapters.PG do
 
   2. All nodes running with old pool size but keep broadcasting on the new size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 2, broadcast_pool_size: 1}
+  {Combo.PubSub, name: :my_pubsub,
+   adapter: {Combo.PubSub.Adapters.PG, pool_size: 2, broadcast_pool_size: 1}}
   ```
 
   ```mermaid
@@ -174,7 +177,7 @@ defmodule Combo.PubSub.Adapters.PG do
 
   3. All nodes running with new pool size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, pool_size: 1}
+  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 1}}
   ```
 
   ```mermaid
@@ -245,17 +248,17 @@ defmodule Combo.PubSub.Adapters.PG do
 
   @doc false
   def start_link(opts) do
-    pubsub = Keyword.fetch!(opts, :name)
+    name = Keyword.fetch!(opts, :name)
+    pubsub = Keyword.fetch!(opts, :pubsub)
     pool_size = Keyword.get(opts, :pool_size, 1)
     broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
 
     if pool_size >= broadcast_pool_size do
-      adapter_name = Keyword.fetch!(opts, :adapter_name)
-      supervisor_name = Module.concat(adapter_name, "Supervisor")
+      supervisor_name = Module.concat(name, "Supervisor")
 
       Supervisor.start_link(
         __MODULE__,
-        {pubsub, adapter_name, pool_size, broadcast_pool_size},
+        {pubsub, name, pool_size, broadcast_pool_size},
         name: supervisor_name
       )
     else

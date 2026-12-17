@@ -8,9 +8,10 @@ defmodule Combo.PubSub.AdapterTest do
 
     @impl true
     def child_spec(opts) do
-      name = Keyword.fetch!(opts, :adapter_name)
+      name = Keyword.fetch!(opts, :name)
       owner = Keyword.fetch!(opts, :test_owner)
       result = Keyword.get(opts, :test_result, :ok)
+      send(owner, {:adapter_opts, opts})
 
       %{
         id: __MODULE__,
@@ -42,10 +43,32 @@ defmodule Combo.PubSub.AdapterTest do
     name = :"ps_adapter_#{:erlang.unique_integer([:positive])}"
 
     start_supervised!(
-      {PubSub, name: name, adapter: TestAdapter, test_owner: self(), test_result: result}
+      {PubSub, name: name, adapter: {TestAdapter, test_owner: self(), test_result: result}}
     )
 
     {name, Module.concat(name, "Adapter")}
+  end
+
+  test "the adapter receives its own options and the supervisor-provided names" do
+    pubsub = :adapter_options_test
+    owner = self()
+    adapter = Module.concat(pubsub, "Adapter")
+
+    start_supervised!(
+      {PubSub,
+       name: pubsub,
+       registry: [partitions: 2],
+       adapter: {TestAdapter, test_owner: owner, test_result: :ok}}
+    )
+
+    assert_receive {:adapter_opts, opts}
+
+    assert Map.new(opts) == %{
+             name: adapter,
+             pubsub: pubsub,
+             test_owner: owner,
+             test_result: :ok
+           }
   end
 
   test "broadcast/3 passes the adapter name, topic and message and delivers locally" do

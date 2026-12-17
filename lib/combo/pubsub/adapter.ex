@@ -13,9 +13,11 @@ defmodule Combo.PubSub.Adapter do
   @doc """
   Returns a child specification for starting the adapter and its dependencies.
 
-  Receives all options passed to `Combo.PubSub`, along with `:adapter_name`.
-  The `:name` option identifies the PubSub system, while `:adapter_name`
-  identifies the adapter and provides a namespace for its resources.
+  Receives the adapter's options with two keys set by the PubSub supervisor:
+
+    * `:name` - the adapter's own name, used to namespace its resources.
+    * `:pubsub` - the name of the PubSub server this adapter belongs to.
+
   """
   @callback child_spec(keyword()) :: Supervisor.child_spec()
 

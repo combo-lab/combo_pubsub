@@ -2,6 +2,7 @@ defmodule Combo.PubSub.UnitTest do
   use ExUnit.Case, async: true
 
   alias Combo.PubSub
+  alias Combo.PubSub.Adapters.PG
 
   describe "child_spec/1" do
     test "expects a name" do
@@ -31,8 +32,21 @@ defmodule Combo.PubSub.UnitTest do
       assert Supervisor.count_children(pubsub).active == 3
     end
 
+    test "an adapter module uses its default options" do
+      pubsub = name()
+      start_supervised!({PubSub, name: pubsub, adapter: PG})
+      assert PubSub.node_name(pubsub) == node()
+    end
+
+    test "PG starts the configured number of broadcast groups" do
+      pubsub = name()
+      start_supervised!({PubSub, name: pubsub, adapter: {PG, pool_size: 3}})
+      adapter = Module.concat(pubsub, "Adapter")
+      assert tuple_size(:persistent_term.get(adapter)) == 3
+    end
+
     test "pool_size can't be smaller than broadcast_pool_size" do
-      opts = [name: name(), pool_size: 1, broadcast_pool_size: 2]
+      opts = [name: name(), adapter: {PG, pool_size: 1, broadcast_pool_size: 2}]
 
       {:error, {{:shutdown, {:failed_to_start_child, Combo.PubSub.Adapters.PG, message}}, _}} =
         start_supervised({Combo.PubSub, opts})
@@ -239,7 +253,7 @@ defmodule Combo.PubSub.UnitTest do
     test "state does not carry across registry partitions" do
       # Registry.dispatch/3 invokes the dispatch function once per partition
       # (concurrently), so each partition starts its accumulator over at nil.
-      name = start_pubsub!(pool_size: 2, registry: [partitions: 2])
+      name = start_pubsub!(registry: [partitions: 2])
       for _ <- 1..20, do: subscribe_from_new_process(name, {TestSender, :meta})
 
       PubSub.broadcast(name, "topic", :hello)

@@ -60,17 +60,12 @@ defmodule Combo.PubSub do
   ## Options
 
     * `:name` - the name of the pubsub server to be started.
-    * `:adapter` - the adapter to use.
-      Defaults to `Combo.PubSub.Adapters.PG`.
     * `:registry` - local subscription storage options, for example
       `registry: [partitions: 4, group_by: :pid]`. See below.
-    * `:pool_size` - the number of receivers per node for the default PG
-      adapter. Defaults to `1`.
-    * `:broadcast_pool_size` - the number of pubsub partitions used for
-      broadcasting messages. This option is used during pool size migrations to
-      ensure no messages are lost. See the "Safe Pool Size Migration" section
-      in the module documentation.
-      Defaults to the value of `:pool_size`.
+    * `:adapter` - an adapter module or `{module, options}` tuple, for example
+      `adapter: {Combo.PubSub.Adapters.PG, pool_size: 4}`. A module alone
+      uses an empty options list. Defaults to `Combo.PubSub.Adapters.PG`.
+      See the adapter's documentation for more information.
 
   ## Registry options
 

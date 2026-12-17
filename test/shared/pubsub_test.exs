@@ -42,28 +42,16 @@ defmodule Combo.PubSubTest do
   setup config do
     size = config[:pool_size] || 1
 
-    registry_size =
-      config[:registry_size] || config[:registry_pool_size] || config[:pool_size] || 1
-
     {adapter, adapter_opts} = Application.get_env(:combo_pubsub, :test_adapter)
+    adapter_opts = Keyword.put(adapter_opts, :pool_size, size)
 
-    adapter_opts =
-      [
-        adapter: adapter,
-        name: config.test,
-        pool_size: size,
-        registry: [partitions: registry_size]
-      ] ++
-        adapter_opts
-
-    start_supervised!({Combo.PubSub, adapter_opts})
+    start_supervised!({PubSub, name: config.test, adapter: {adapter, adapter_opts}})
 
     opts = %{
       pubsub: config.test,
       topic: to_string(config.test),
       pool_size: size,
-      node: Combo.PubSub.node_name(config.test),
-      adapter_name: Module.concat(config.test, "Adapter")
+      node: Combo.PubSub.node_name(config.test)
     }
 
     {:ok, opts}
@@ -211,40 +199,6 @@ defmodule Combo.PubSubTest do
       assert_receive {:custom, :special, :broadcast}
       refute_received :broadcast
       refute_received {:custom, _, :broadcast}
-    end
-  end
-
-  @tag pool_size: 4
-  @tag registry_size: 2
-  test "PubSub pool size can be configured separately from the Registry partitions",
-       config do
-    assert_ets_duplicate_count(config.pubsub, 2)
-
-    assert :persistent_term.get(config.adapter_name) ==
-             {Module.concat(config.adapter_name, "Group1"),
-              Module.concat(config.adapter_name, "Group2"),
-              Module.concat(config.adapter_name, "Group3"),
-              Module.concat(config.adapter_name, "Group4")}
-  end
-
-  @tag pool_size: 3
-  test "Registry partitions are configured with the same pool size as PubSub if not specified",
-       config do
-    assert_ets_duplicate_count(config.pubsub, 3)
-
-    assert :persistent_term.get(config.adapter_name) ==
-             {Module.concat(config.adapter_name, "Group1"),
-              Module.concat(config.adapter_name, "Group2"),
-              Module.concat(config.adapter_name, "Group3")}
-  end
-
-  defp assert_ets_duplicate_count(pubsub, count) do
-    result = :ets.lookup_element(pubsub, -2, 2)
-
-    if Version.match?(System.version(), ">= 1.19.0") do
-      assert {{:duplicate, :pid}, ^count, _} = result
-    else
-      assert {:duplicate, ^count, _} = result
     end
   end
 end

@@ -62,10 +62,10 @@ defmodule Combo.PubSub.Cluster do
   end
 
   defp start_pubsub(node, opts) do
-    opts = [name: Combo.PubSubTest, pool_size: 4] |> Keyword.merge(opts)
+    adapter = {Combo.PubSub.Adapters.PG, Keyword.put_new(opts, :pool_size, 4)}
 
     args = [
-      [{Combo.PubSub, opts}],
+      [{Combo.PubSub, name: Combo.PubSubTest, adapter: adapter}],
       [strategy: :one_for_one]
     ]
 
