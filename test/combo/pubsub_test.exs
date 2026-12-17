@@ -18,9 +18,15 @@ defmodule Combo.PubSub.UnitTest do
       assert Supervisor.count_children(pubsub).active == ceil(System.schedulers_online() / 4)
     end
 
-    test "registry_size sets the number of registry partitions" do
+    test "rejects unknown registry options" do
+      assert_raise ArgumentError, fn ->
+        Combo.PubSub.Supervisor.init(name: name(), registry: [partition: 2])
+      end
+    end
+
+    test "registry :partitions sets the number of registry partitions" do
       pubsub = name()
-      start_supervised!({PubSub, name: pubsub, registry_size: 3})
+      start_supervised!({PubSub, name: pubsub, registry: [partitions: 3]})
 
       assert Supervisor.count_children(pubsub).active == 3
     end
@@ -125,7 +131,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "subscribe/3 accepts a sender with nil metadata" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
 
       assert :ok = PubSub.subscribe(name, "topic", sender: {TestSender, nil})
       :ok = PubSub.broadcast(name, "topic", :hello)
@@ -165,7 +171,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "broadcast!/3 delivers through the sender" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
       PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
 
       assert :ok = PubSub.broadcast!(name, "topic", :hello)
@@ -198,7 +204,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "state accumulates across subscriptions within a registry partition" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
       for _ <- 1..3, do: subscribe_from_new_process(name, {TestSender, :meta})
 
       PubSub.broadcast(name, "topic", :hello)
@@ -214,7 +220,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "broadcast invokes optional finalization once with the accumulated state" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
       PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
       PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
       PubSub.subscribe(name, "topic", sender: {OtherSender, :other})
@@ -233,7 +239,7 @@ defmodule Combo.PubSub.UnitTest do
     test "state does not carry across registry partitions" do
       # Registry.dispatch/3 invokes the dispatch function once per partition
       # (concurrently), so each partition starts its accumulator over at nil.
-      name = start_pubsub!(pool_size: 2, registry_size: 2)
+      name = start_pubsub!(pool_size: 2, registry: [partitions: 2])
       for _ <- 1..20, do: subscribe_from_new_process(name, {TestSender, :meta})
 
       PubSub.broadcast(name, "topic", :hello)
@@ -421,7 +427,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "unsubscribe/3 removes only the caller's matching sender subscriptions" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
       parent = self()
 
       spawn_link(fn ->
@@ -453,7 +459,7 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     test "unsubscribe/3 matches metadata patterns" do
-      name = start_pubsub!(registry_size: 1)
+      name = start_pubsub!(registry: [partitions: 1])
 
       PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :fast}})
       PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :slow}})
@@ -527,7 +533,7 @@ defmodule Combo.PubSub.UnitTest do
 
     test ":pid delivers one message per subscription" do
       name = :"ps_pid_#{:erlang.unique_integer([:positive])}"
-      start_supervised!({PubSub, name: name, group_by: :pid})
+      start_supervised!({PubSub, name: name, registry: [group_by: :pid]})
 
       assert :ok = PubSub.subscribe(name, "topic")
       assert :ok = PubSub.subscribe(name, "topic")
@@ -542,7 +548,7 @@ defmodule Combo.PubSub.UnitTest do
       name = :"ps_bad_#{:erlang.unique_integer([:positive])}"
 
       {:error, {{%ArgumentError{} = exception, _stacktrace}, _child_info}} =
-        start_supervised({PubSub, name: name, group_by: :bogus})
+        start_supervised({PubSub, name: name, registry: [group_by: :bogus]})
 
       assert Exception.message(exception) =~ "invalid :group_by option"
       assert Exception.message(exception) =~ ":bogus"
@@ -551,7 +557,7 @@ defmodule Combo.PubSub.UnitTest do
     if Version.match?(System.version(), ">= 1.19.0") do
       test ":key delivers one message per subscription (Elixir 1.19+)" do
         name = :"ps_key_#{:erlang.unique_integer([:positive])}"
-        start_supervised!({PubSub, name: name, group_by: :key})
+        start_supervised!({PubSub, name: name, registry: [group_by: :key]})
 
         assert :ok = PubSub.subscribe(name, "topic")
         assert :ok = PubSub.subscribe(name, "topic")

@@ -62,17 +62,8 @@ defmodule Combo.PubSub do
     * `:name` - the name of the pubsub server to be started.
     * `:adapter` - the adapter to use.
       Defaults to `Combo.PubSub.Adapters.PG`.
-    * `:registry_size` - the number of local `Registry` partitions used to
-      store subscriptions. Defaults to one partition for every four online
-      schedulers, rounded up.
-    * `:group_by` - controls how the underlying `Registry` partitions
-      subscriptions, either `:pid` or `:key` (defaults to `:pid`). With
-      `:pid`, entries are grouped by subscriber pid — best when topics
-      have many subscribers each. With `:key`, entries are grouped by
-      topic so key-based lookups touch a single partition — best when
-      there are many topics with few subscribers each. `:key` requires
-      Elixir v1.19 or later. See `Registry.start_link/1` for the
-      underlying trade-offs.
+    * `:registry` - local subscription storage options, for example
+      `registry: [partitions: 4, group_by: :pid]`. See below.
     * `:pool_size` - the number of receivers per node for the default PG
       adapter. Defaults to `1`.
     * `:broadcast_pool_size` - the number of pubsub partitions used for
@@ -80,6 +71,15 @@ defmodule Combo.PubSub do
       ensure no messages are lost. See the "Safe Pool Size Migration" section
       in the module documentation.
       Defaults to the value of `:pool_size`.
+
+  ## Registry options
+
+    * `:partitions` - a positive number of local `Registry` partitions.
+      Defaults to one partition for every four online schedulers, rounded up.
+    * `:group_by` - group subscriptions by subscriber `:pid` (default) or
+      topic `:key`. Use `:pid` for topics with many subscribers and `:key`
+      for many topics with few subscribers each. `:key` requires Elixir
+      v1.19 or later. See `Registry.start_link/1` for the trade-offs.
 
   """
   @spec child_spec(keyword) :: Supervisor.child_spec()

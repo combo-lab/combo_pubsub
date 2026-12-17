@@ -48,7 +48,12 @@ defmodule Combo.PubSubTest do
     {adapter, adapter_opts} = Application.get_env(:combo_pubsub, :test_adapter)
 
     adapter_opts =
-      [adapter: adapter, name: config.test, pool_size: size, registry_size: registry_size] ++
+      [
+        adapter: adapter,
+        name: config.test,
+        pool_size: size,
+        registry: [partitions: registry_size]
+      ] ++
         adapter_opts
 
     start_supervised!({Combo.PubSub, adapter_opts})

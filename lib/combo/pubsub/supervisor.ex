@@ -16,11 +16,12 @@ defmodule Combo.PubSub.Supervisor do
     name = opts[:name]
     adapter = opts[:adapter] || Combo.PubSub.Adapters.PG
     adapter_name = Module.concat(name, "Adapter")
+    {registry, opts} = Keyword.pop(opts, :registry, [])
     adapter_opts = Keyword.put(opts, :adapter_name, adapter_name)
 
-    partitions = opts[:registry_size] || registry_default_partitions()
-
-    keys = registry_keys(Keyword.get(opts, :group_by, :pid))
+    registry = Keyword.validate!(registry, [:partitions, :group_by])
+    partitions = Keyword.get_lazy(registry, :partitions, &registry_default_partitions/0)
+    keys = registry_keys(Keyword.get(registry, :group_by, :pid))
 
     registry_opts = [
       name: name,
