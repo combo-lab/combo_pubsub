@@ -18,9 +18,7 @@ defmodule Combo.PubSub.Supervisor do
     adapter_name = Module.concat(name, "Adapter")
     adapter_opts = Keyword.put(opts, :adapter_name, adapter_name)
 
-    partitions =
-      opts[:registry_size] || opts[:pool_size] ||
-        System.schedulers_online() |> Kernel./(4) |> Float.ceil() |> trunc()
+    partitions = opts[:registry_size] || registry_default_partitions()
 
     keys = registry_keys(Keyword.get(opts, :group_by, :pid))
 
@@ -37,6 +35,10 @@ defmodule Combo.PubSub.Supervisor do
     ]
 
     Supervisor.init(children, strategy: :rest_for_one)
+  end
+
+  defp registry_default_partitions do
+    ceil(System.schedulers_online() / 4)
   end
 
   defp registry_keys(:pid), do: :duplicate

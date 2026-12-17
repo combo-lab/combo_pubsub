@@ -11,6 +11,20 @@ defmodule Combo.PubSub.UnitTest do
                "the :name option is required when starting Combo.PubSub"
     end
 
+    test "registry partitions default to one per four online schedulers" do
+      pubsub = name()
+      start_supervised!({PubSub, name: pubsub})
+
+      assert Supervisor.count_children(pubsub).active == ceil(System.schedulers_online() / 4)
+    end
+
+    test "registry_size sets the number of registry partitions" do
+      pubsub = name()
+      start_supervised!({PubSub, name: pubsub, registry_size: 3})
+
+      assert Supervisor.count_children(pubsub).active == 3
+    end
+
     test "pool_size can't be smaller than broadcast_pool_size" do
       opts = [name: name(), pool_size: 1, broadcast_pool_size: 2]
 

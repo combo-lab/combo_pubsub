@@ -62,18 +62,9 @@ defmodule Combo.PubSub do
     * `:name` - the name of the pubsub server to be started.
     * `:adapter` - the adapter to use.
       Defaults to `Combo.PubSub.Adapters.PG`.
-    * `:pool_size` - the number of pubsub partitions to launch.
-      Defaults to one partition for every 4 cores.
-    * `:registry_size` - the number of `Registry` partitions to launch. This
-      controls the number of Registry partitions used for storing subscriptions
-      and can be tuned independently from `:pool_size` for better performance
-      characteristics.
-      Defaults to the value of `:pool_size`.
-    * `:broadcast_pool_size` - the number of pubsub partitions used for
-      broadcasting messages. This option is used during pool size migrations to
-      ensure no messages are lost. See the "Safe Pool Size Migration" section
-      in the module documentation.
-      Defaults to the value of `:pool_size`.
+    * `:registry_size` - the number of local `Registry` partitions used to
+      store subscriptions. Defaults to one partition for every four online
+      schedulers, rounded up.
     * `:group_by` - controls how the underlying `Registry` partitions
       subscriptions, either `:pid` or `:key` (defaults to `:pid`). With
       `:pid`, entries are grouped by subscriber pid — best when topics
@@ -82,6 +73,13 @@ defmodule Combo.PubSub do
       there are many topics with few subscribers each. `:key` requires
       Elixir v1.19 or later. See `Registry.start_link/1` for the
       underlying trade-offs.
+    * `:pool_size` - the number of receivers per node for the default PG
+      adapter. Defaults to `1`.
+    * `:broadcast_pool_size` - the number of pubsub partitions used for
+      broadcasting messages. This option is used during pool size migrations to
+      ensure no messages are lost. See the "Safe Pool Size Migration" section
+      in the module documentation.
+      Defaults to the value of `:pool_size`.
 
   """
   @spec child_spec(keyword) :: Supervisor.child_spec()
