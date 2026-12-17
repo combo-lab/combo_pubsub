@@ -45,6 +45,12 @@ defmodule Combo.PubSub.UnitTest do
       assert tuple_size(:persistent_term.get(adapter)) == 3
     end
 
+    test "PG rejects unknown options" do
+      assert_raise ArgumentError, ~r/pool_sizes/, fn ->
+        PG.start_link(name: name(), pubsub: name(), pool_sizes: 2)
+      end
+    end
+
     test "PG requires positive integer pool sizes" do
       for key <- [:pool_size, :broadcast_pool_size], value <- [0, -1, 1.5] do
         adapter_opts = Keyword.put([pool_size: 2], key, value)
