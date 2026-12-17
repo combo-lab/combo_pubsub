@@ -7,7 +7,8 @@ defmodule Combo.PubSub.Adapters.PG do
 
   Its `:pool_size` option controls the number of adapter workers per node
   and defaults to `1`. The `:broadcast_pool_size` option sets the number of
-  groups used for broadcasting and defaults to `:pool_size`.
+  groups used for broadcasting and defaults to `:pool_size`. Both sizes must
+  be positive integers, and `:broadcast_pool_size` must not exceed `:pool_size`.
 
   Configure the same `:pool_size` on all nodes, except during the staged migration
   described below. Avoid deriving it from `System.schedulers_online/0`, since
@@ -255,17 +256,23 @@ defmodule Combo.PubSub.Adapters.PG do
     pool_size = Keyword.get(opts, :pool_size, 1)
     broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
 
-    if pool_size >= broadcast_pool_size do
-      supervisor_name = Module.concat(name, "Supervisor")
+    cond do
+      not (is_integer(pool_size) and pool_size > 0) ->
+        {:error, "the :pool_size option must be a positive integer"}
 
-      Supervisor.start_link(
-        __MODULE__,
-        {pubsub, name, pool_size, broadcast_pool_size},
-        name: supervisor_name
-      )
-    else
-      {:error,
-       "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"}
+      not (is_integer(broadcast_pool_size) and broadcast_pool_size > 0) ->
+        {:error, "the :broadcast_pool_size option must be a positive integer"}
+
+      pool_size < broadcast_pool_size ->
+        {:error,
+         "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"}
+
+      true ->
+        Supervisor.start_link(
+          __MODULE__,
+          {pubsub, name, pool_size, broadcast_pool_size},
+          name: Module.concat(name, "Supervisor")
+        )
     end
   end
 

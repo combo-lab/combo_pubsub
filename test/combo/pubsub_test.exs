@@ -45,6 +45,18 @@ defmodule Combo.PubSub.UnitTest do
       assert tuple_size(:persistent_term.get(adapter)) == 3
     end
 
+    test "PG requires positive integer pool sizes" do
+      for key <- [:pool_size, :broadcast_pool_size], value <- [0, -1, 1.5] do
+        adapter_opts = Keyword.put([pool_size: 2], key, value)
+        opts = [name: name(), adapter: {PG, adapter_opts}]
+
+        assert {:error, {{:shutdown, {:failed_to_start_child, PG, message}}, _}} =
+                 start_supervised({PubSub, opts})
+
+        assert message == "the #{inspect(key)} option must be a positive integer"
+      end
+    end
+
     test "pool_size can't be smaller than broadcast_pool_size" do
       opts = [name: name(), adapter: {PG, pool_size: 1, broadcast_pool_size: 2}]
 
