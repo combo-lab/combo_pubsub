@@ -24,7 +24,7 @@ defmodule Combo.PubSub.Supervisor do
 
     registry_opts = [
       name: name,
-      meta: [pubsub: {adapter, adapter_name}],
+      meta: [adapter: {adapter, adapter_name}],
       partitions: partitions,
       keys: keys
     ]

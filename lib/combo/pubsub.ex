@@ -199,7 +199,7 @@ defmodule Combo.PubSub do
   @spec broadcast(t, topic, message) :: :ok | {:error, term}
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
 
     with :ok <- adapter.broadcast(name, topic, message) do
       dispatch(pubsub, :none, topic, message)
@@ -223,7 +223,7 @@ defmodule Combo.PubSub do
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
 
     with :ok <- adapter.broadcast(name, topic, message) do
       dispatch(pubsub, from, topic, message)
@@ -281,7 +281,7 @@ defmodule Combo.PubSub do
   @spec direct_broadcast(node_name, t, topic, message) :: :ok | {:error, term}
   def direct_broadcast(node_name, pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
     adapter.direct_broadcast(name, node_name, topic, message)
   end
 
@@ -323,7 +323,7 @@ defmodule Combo.PubSub do
   """
   @spec node_name(t) :: node_name
   def node_name(pubsub) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :pubsub)
+    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
     adapter.node_name(name)
   end
 
