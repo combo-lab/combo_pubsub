@@ -37,13 +37,25 @@ defmodule Combo.PubSub do
   alias Combo.PubSub.Dispatcher
   alias Combo.PubSub.Distribution
 
+  @typedoc "The registered name of a PubSub server, such as `:my_pubsub`."
   @type t :: atom()
+
+  @typedoc "A topic identifying a group of subscriptions, such as `\"users:123\"`."
   @type topic :: binary()
+
+  @typedoc "The payload of a broadcast. It can be any Elixir term."
   @type message :: term()
+
+  @typedoc "A node identifier used by the configured distribution module."
   @type node_name :: Distribution.node_name()
 
+  @typedoc "An option controlling how the local Registry partitions subscriptions."
   @type registry_option :: {:partitions, pos_integer()} | {:group_by, :pid | :key}
+
+  @typedoc "A distribution module, optionally paired with its startup options."
   @type distribution :: module() | {module(), keyword()}
+
+  @typedoc "A PubSub server startup option. See `child_spec/1` for defaults."
   @type option ::
           {:name, t()} | {:registry, [registry_option()]} | {:distribution, distribution()}
 
@@ -85,13 +97,7 @@ defmodule Combo.PubSub do
   defdelegate child_spec(options), to: Combo.PubSub.Supervisor
 
   @doc """
-  Subscribes the caller to the topic on the pubsub server.
-
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `topic` - the topic to subscribe to, such as `"users:123"`.
-    * `opts` - the optional list of options. See below.
+  Subscribes the calling process to `topic` on `pubsub`.
 
   ## Duplicate Subscriptions
 
@@ -186,14 +192,10 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts message on given topic across the whole cluster.
+  Broadcasts `message` to subscribers of `topic` across the cluster.
 
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `topic` - the topic to broadcast to, such as `"users:123"`.
-    * `message` - the payload of the broadcast.
-
+  If distribution returns `{:error, reason}`, the error is returned without
+  dispatching the message locally.
   """
   @spec broadcast(t, topic, message) :: :ok | {:error, term}
   def broadcast(pubsub, topic, message)
@@ -204,18 +206,7 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts message on given topic from the given process across the whole
-  cluster.
-
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `from` - the pid to send the message.
-    * `topic` - the topic to broadcast to, such as `"users:123"`.
-    * `message` - the payload of the broadcast.
-
-  Broadcasts the message to all subscribers except for the process identified
-  by `from`.
+  Like `broadcast/3`, but excludes the subscriber identified by `from`.
   """
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
@@ -226,14 +217,7 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts message on given topic only for the current node.
-
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `topic` - the topic to broadcast to, such as `"users:123"`.
-    * `message` - the payload of the broadcast.
-
+  Broadcasts `message` to subscribers of `topic` on the current node only.
   """
   @spec local_broadcast(t, topic, message) :: :ok
   def local_broadcast(pubsub, topic, message)
@@ -242,17 +226,7 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts message on given topic from a given process only for the current node.
-
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `from` - the pid to send the message.
-    * `topic` - the topic to broadcast to, such as `"users:123"`.
-    * `message` - the payload of the broadcast.
-
-  Broadcasts the message to all subscribers except for the process identified
-  by `from`.
+  Like `local_broadcast/3`, but excludes the subscriber identified by `from`.
   """
   @spec local_broadcast_from(t, pid, topic, message) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)
@@ -261,17 +235,9 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts message on given topic to a given node.
+  Broadcasts `message` to subscribers of `topic` on the node identified by `node_name`.
 
-  ## Arguments
-
-    * `pubsub` - the name of the pubsub server.
-    * `node_name` - the name of the target node.
-    * `topic` - the topic to broadcast to, such as `"users:123"`.
-    * `message` - the payload of the broadcast.
-
-  **DO NOT** use this function if you wish to broadcast to the current
-  node, as it is always serialized, use `local_broadcast/3` instead.
+  For the current node, use `local_broadcast/3` to bypass the distribution module.
   """
   @spec direct_broadcast(t, node_name, topic, message) :: :ok | {:error, term}
   def direct_broadcast(pubsub, node_name, topic, message)
