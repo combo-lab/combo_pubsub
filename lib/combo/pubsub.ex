@@ -34,6 +34,8 @@ defmodule Combo.PubSub do
   distribution module, see `Combo.PubSub.Distribution`.
   """
 
+  alias Combo.PubSub.Distribution
+
   @type node_name :: atom() | binary()
   @type t :: atom()
   @type topic :: binary()
@@ -195,9 +197,7 @@ defmodule Combo.PubSub do
   @spec broadcast(t, topic, message) :: :ok | {:error, term}
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
-
-    with :ok <- distribution.broadcast(name, topic, message) do
+    with :ok <- Distribution.broadcast(pubsub, topic, message) do
       dispatch(pubsub, :none, topic, message)
     end
   end
@@ -219,9 +219,7 @@ defmodule Combo.PubSub do
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
-
-    with :ok <- distribution.broadcast(name, topic, message) do
+    with :ok <- Distribution.broadcast(pubsub, topic, message) do
       dispatch(pubsub, from, topic, message)
     end
   end
@@ -277,8 +275,7 @@ defmodule Combo.PubSub do
   @spec direct_broadcast(node_name, t, topic, message) :: :ok | {:error, term}
   def direct_broadcast(node_name, pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
-    distribution.direct_broadcast(name, node_name, topic, message)
+    Distribution.direct_broadcast(pubsub, node_name, topic, message)
   end
 
   @doc """
@@ -318,10 +315,7 @@ defmodule Combo.PubSub do
   Returns the node name of the pubsub server.
   """
   @spec node_name(t) :: node_name
-  def node_name(pubsub) do
-    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
-    distribution.node_name(name)
-  end
+  defdelegate node_name(pubsub), to: Distribution
 
   defp dispatch(pubsub, from, topic, message) do
     Registry.dispatch(pubsub, topic, {Combo.PubSub.Dispatcher, :dispatch, [from, message]})

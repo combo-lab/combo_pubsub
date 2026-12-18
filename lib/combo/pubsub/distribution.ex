@@ -4,6 +4,9 @@ defmodule Combo.PubSub.Distribution do
   """
 
   @type distribution_name :: atom()
+  @type distribution_ref :: {:distribution, module(), distribution_name()}
+
+  ## Behaviour callbacks
 
   @doc """
   Returns the name the distribution module uses for the current node.
@@ -42,4 +45,29 @@ defmodule Combo.PubSub.Distribution do
               topic :: Combo.PubSub.topic(),
               message :: Combo.PubSub.message()
             ) :: :ok | {:error, term()}
+
+  ## Internal API for Combo.PubSub
+
+  @doc false
+  def broadcast(pubsub, topic, message) do
+    {:distribution, distribution_module, distribution_name} = fetch_distribution_ref!(pubsub)
+    distribution_module.broadcast(distribution_name, topic, message)
+  end
+
+  @doc false
+  def direct_broadcast(pubsub, node_name, topic, message) do
+    {:distribution, distribution_module, distribution_name} = fetch_distribution_ref!(pubsub)
+    distribution_module.direct_broadcast(distribution_name, node_name, topic, message)
+  end
+
+  @doc false
+  def node_name(pubsub) do
+    {:distribution, distribution_module, distribution_name} = fetch_distribution_ref!(pubsub)
+    distribution_module.node_name(distribution_name)
+  end
+
+  defp fetch_distribution_ref!(pubsub) do
+    {:ok, distribution_ref} = Registry.meta(pubsub, :distribution_ref)
+    distribution_ref
+  end
 end
