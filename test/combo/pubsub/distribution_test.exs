@@ -98,7 +98,7 @@ defmodule Combo.PubSub.DistributionTest do
     PubSub.subscribe(pubsub, "topic")
     target = :"target@127.0.0.1"
 
-    :ok = PubSub.direct_broadcast(target, pubsub, "topic", :hello)
+    :ok = PubSub.direct_broadcast(pubsub, target, "topic", :hello)
 
     assert_receive {:direct_broadcast, ^distribution_name, ^target, "topic", :hello}
     refute_receive :hello
@@ -110,7 +110,7 @@ defmodule Combo.PubSub.DistributionTest do
 
     assert {:error, :unavailable} = PubSub.broadcast(pubsub, "topic", :hello)
     assert {:error, :unavailable} = PubSub.broadcast_from(pubsub, self(), "topic", :hello)
-    assert {:error, :unavailable} = PubSub.direct_broadcast(node(), pubsub, "topic", :hello)
+    assert {:error, :unavailable} = PubSub.direct_broadcast(pubsub, node(), "topic", :hello)
 
     refute_receive :hello
   end
@@ -127,7 +127,7 @@ defmodule Combo.PubSub.DistributionTest do
     end
 
     assert_raise PubSub.BroadcastError, fn ->
-      PubSub.direct_broadcast!(node(), pubsub, "topic", :hello)
+      PubSub.direct_broadcast!(pubsub, node(), "topic", :hello)
     end
   end
 end

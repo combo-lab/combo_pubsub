@@ -265,16 +265,16 @@ defmodule Combo.PubSub do
 
   ## Arguments
 
-    * `node_name` - the name of the target node.
     * `pubsub` - the name of the pubsub server.
+    * `node_name` - the name of the target node.
     * `topic` - the topic to broadcast to, such as `"users:123"`.
     * `message` - the payload of the broadcast.
 
   **DO NOT** use this function if you wish to broadcast to the current
   node, as it is always serialized, use `local_broadcast/3` instead.
   """
-  @spec direct_broadcast(node_name, t, topic, message) :: :ok | {:error, term}
-  def direct_broadcast(node_name, pubsub, topic, message)
+  @spec direct_broadcast(t, node_name, topic, message) :: :ok | {:error, term}
+  def direct_broadcast(pubsub, node_name, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     Distribution.direct_broadcast(pubsub, node_name, topic, message)
   end
@@ -304,9 +304,9 @@ defmodule Combo.PubSub do
   @doc """
   Raising version of `direct_broadcast/4`.
   """
-  @spec direct_broadcast!(node_name, t, topic, message) :: :ok
-  def direct_broadcast!(node_name, pubsub, topic, message) do
-    case direct_broadcast(node_name, pubsub, topic, message) do
+  @spec direct_broadcast!(t, node_name, topic, message) :: :ok
+  def direct_broadcast!(pubsub, node_name, topic, message) do
+    case direct_broadcast(pubsub, node_name, topic, message) do
       :ok -> :ok
       {:error, error} -> raise BroadcastError, "broadcast failed: #{inspect(error)}"
     end

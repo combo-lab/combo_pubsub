@@ -14,7 +14,7 @@ defmodule Combo.PubSub.Distribution.PGTest do
       assert tuple_size(:persistent_term.get(distribution_name)) == size
 
       :ok = PubSub.subscribe(pubsub, "topic")
-      :ok = PubSub.direct_broadcast(node(), pubsub, "topic", :ping)
+      :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :ping)
       assert_receive :ping
     end
   end

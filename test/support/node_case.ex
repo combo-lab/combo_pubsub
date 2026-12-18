@@ -35,12 +35,12 @@ defmodule Combo.PubSub.NodeCase do
       for {topic, {joins, leaves}} <- diff do
         for {key, meta} <- joins do
           msg = %{topic: topic, event: "presence_join", payload: {key, meta}}
-          Combo.PubSub.direct_broadcast!(state.node_name, state.pubsub_server, topic, msg)
+          Combo.PubSub.direct_broadcast!(state.pubsub_server, state.node_name, topic, msg)
         end
 
         for {key, meta} <- leaves do
           msg = %{topic: topic, event: "presence_leave", payload: {key, meta}}
-          Combo.PubSub.direct_broadcast!(state.node_name, state.pubsub_server, topic, msg)
+          Combo.PubSub.direct_broadcast!(state.pubsub_server, state.node_name, topic, msg)
         end
       end
 

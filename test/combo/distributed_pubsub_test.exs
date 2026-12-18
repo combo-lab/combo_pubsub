@@ -43,14 +43,14 @@ defmodule Combo.PubSub.DistributedTest do
   test "direct_broadcast targets a specific node", config do
     spy_on_pubsub(@node1, config.pubsub, self(), config.topic)
 
-    :ok = PubSub.direct_broadcast(@node1, config.pubsub, config.topic, :ping)
+    :ok = PubSub.direct_broadcast(config.pubsub, @node1, config.topic, :ping)
     assert_receive {@node1, :ping}
-    :ok = PubSub.direct_broadcast!(@node1, config.pubsub, config.topic, :ping)
+    :ok = PubSub.direct_broadcast!(config.pubsub, @node1, config.topic, :ping)
     assert_receive {@node1, :ping}
 
-    :ok = PubSub.direct_broadcast(@node2, config.pubsub, config.topic, :ping)
+    :ok = PubSub.direct_broadcast(config.pubsub, @node2, config.topic, :ping)
     refute_receive {@node1, :ping}
-    :ok = PubSub.direct_broadcast!(@node2, config.pubsub, config.topic, :ping)
+    :ok = PubSub.direct_broadcast!(config.pubsub, @node2, config.topic, :ping)
     refute_receive {@node1, :ping}
   end
 
@@ -67,7 +67,7 @@ defmodule Combo.PubSub.DistributedTest do
       {RemoteDelivery, {:custom, topic}}
     )
 
-    :ok = PubSub.direct_broadcast(@node1, config.pubsub, topic, :ping)
+    :ok = PubSub.direct_broadcast(config.pubsub, @node1, topic, :ping)
 
     refute_receive :ping
     refute_receive {:sent, _, _, _}
@@ -106,7 +106,7 @@ defmodule Combo.PubSub.DistributedTest do
       {RemoteDelivery, {:custom, topic}}
     )
 
-    :ok = PubSub.direct_broadcast!(@node1, config.pubsub, topic, :ping)
+    :ok = PubSub.direct_broadcast!(config.pubsub, @node1, topic, :ping)
 
     refute_receive :ping
     refute_receive {:sent, _, _, _}

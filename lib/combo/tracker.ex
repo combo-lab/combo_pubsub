@@ -40,12 +40,12 @@ defmodule Combo.Tracker do
             for {key, meta} <- joins do
               IO.puts "presence join: key \"#{key}\" with meta #{inspect meta}"
               msg = {:join, key, meta}
-              Combo.PubSub.direct_broadcast!(state.node_name, state.pubsub_server, topic, msg)
+              Combo.PubSub.direct_broadcast!(state.pubsub_server, state.node_name, topic, msg)
             end
             for {key, meta} <- leaves do
               IO.puts "presence leave: key \"#{key}\" with meta #{inspect meta}"
               msg = {:leave, key, meta}
-              Combo.PubSub.direct_broadcast!(state.node_name, state.pubsub_server, topic, msg)
+              Combo.PubSub.direct_broadcast!(state.pubsub_server, state.node_name, topic, msg)
             end
           end
           {:ok, state}

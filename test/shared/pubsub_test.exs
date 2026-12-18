@@ -146,20 +146,20 @@ defmodule Combo.PubSubTest do
     test "direct_broadcast sends to given node", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
-      PubSub.direct_broadcast(config.node, config.pubsub, config.topic, :ping)
+      PubSub.direct_broadcast(config.pubsub, config.node, config.topic, :ping)
       assert_receive :ping
 
-      PubSub.direct_broadcast!(config.node, config.pubsub, config.topic, :ping)
+      PubSub.direct_broadcast!(config.pubsub, config.node, config.topic, :ping)
       assert_receive :ping
     end
 
     test "direct_broadcast sends to unknown node", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
-      PubSub.direct_broadcast(:"IDONTKNOW@127.0.0.1", config.pubsub, config.topic, :ping)
+      PubSub.direct_broadcast(config.pubsub, :"IDONTKNOW@127.0.0.1", config.topic, :ping)
       refute_received :ping
 
-      PubSub.direct_broadcast!(:"IDONTKNOW@127.0.0.1", config.pubsub, config.topic, :ping)
+      PubSub.direct_broadcast!(config.pubsub, :"IDONTKNOW@127.0.0.1", config.topic, :ping)
       refute_received :ping
     end
 

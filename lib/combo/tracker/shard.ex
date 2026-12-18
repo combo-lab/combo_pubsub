@@ -506,7 +506,7 @@ defmodule Combo.Tracker.Shard do
   end
 
   defp direct_broadcast(state, target_node, msg) do
-    Combo.PubSub.direct_broadcast!(target_node, state.pubsub_server, state.namespaced_topic, msg)
+    Combo.PubSub.direct_broadcast!(state.pubsub_server, target_node, state.namespaced_topic, msg)
   end
 
   defp broadcast_delta_heartbeat(%{presences: presences} = state) do

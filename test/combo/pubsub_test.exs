@@ -374,7 +374,7 @@ defmodule Combo.PubSub.UnitTest do
       pubsub = start_pubsub!()
       PubSub.subscribe(pubsub, "topic")
 
-      :ok = PubSub.direct_broadcast(PubSub.node_name(pubsub), pubsub, "topic", :hello)
+      :ok = PubSub.direct_broadcast(pubsub, PubSub.node_name(pubsub), "topic", :hello)
 
       assert_receive :hello
       refute_receive :hello
@@ -385,7 +385,7 @@ defmodule Combo.PubSub.UnitTest do
       pubsub = start_pubsub!()
       PubSub.subscribe(pubsub, "topic", delivery: {TestDelivery, :meta})
 
-      :ok = PubSub.direct_broadcast(PubSub.node_name(pubsub), pubsub, "topic", :hello)
+      :ok = PubSub.direct_broadcast(pubsub, PubSub.node_name(pubsub), "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, nil}
       refute_receive {:sent, _, _, _}
@@ -396,7 +396,7 @@ defmodule Combo.PubSub.UnitTest do
       pubsub = start_pubsub!()
       PubSub.subscribe(pubsub, "topic")
 
-      :ok = PubSub.direct_broadcast!(PubSub.node_name(pubsub), pubsub, "topic", :hello)
+      :ok = PubSub.direct_broadcast!(pubsub, PubSub.node_name(pubsub), "topic", :hello)
 
       assert_receive :hello
       refute_receive :hello
@@ -407,7 +407,7 @@ defmodule Combo.PubSub.UnitTest do
       pubsub = start_pubsub!()
       PubSub.subscribe(pubsub, "topic", delivery: {TestDelivery, :meta})
 
-      :ok = PubSub.direct_broadcast!(PubSub.node_name(pubsub), pubsub, "topic", :hello)
+      :ok = PubSub.direct_broadcast!(pubsub, PubSub.node_name(pubsub), "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, nil}
       refute_receive {:sent, _, _, _}
