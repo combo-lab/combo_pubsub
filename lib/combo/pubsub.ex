@@ -102,8 +102,8 @@ defmodule Combo.PubSub do
 
   ## Options
 
-    * `:sender` - sets a custom `{module, metadata}` tuple that is called when
-      broadcasting a message. See `Combo.PubSub.Sender` for more information.
+    * `:delivery` - specifies a custom delivery module and metadata for this
+      subscription. See `Combo.PubSub.Delivery` for more information.
       When omitted, messages are sent directly to the subscriber's mailbox.
       When provided, the value must be a `{module, metadata}` tuple with an atom
       as the module; otherwise, `ArgumentError` is raised.
@@ -113,13 +113,13 @@ defmodule Combo.PubSub do
   def subscribe(pubsub, topic, opts \\ [])
       when is_atom(pubsub) and is_binary(topic) and is_list(opts) do
     meta =
-      case Keyword.fetch(opts, :sender) do
+      case Keyword.fetch(opts, :delivery) do
         {:ok, {mod, term}} when is_atom(mod) ->
           {mod, term}
 
         {:ok, other} ->
           raise ArgumentError,
-                "expected :sender to be a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
+                "expected :delivery to be a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
 
         :error ->
           nil
@@ -134,7 +134,7 @@ defmodule Combo.PubSub do
   @doc """
   Removes all of the caller's subscriptions for the topic on the pubsub server.
 
-  To remove only subscriptions matching a sender, use `unsubscribe/3`.
+  To remove only subscriptions matching a delivery pattern, use `unsubscribe/3`.
   """
   @spec unsubscribe(t, topic) :: :ok
   def unsubscribe(pubsub, topic) when is_atom(pubsub) and is_binary(topic) do
@@ -142,11 +142,11 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Removes the caller's subscriptions for the topic that match the given sender.
+  Removes the caller's subscriptions for the topic that match the given delivery pattern.
 
-  Requires exactly one option, `sender: {module, metadata}`, using the same
+  Requires exactly one option, `delivery: {module, metadata}`, using the same
   tuple format as `subscribe/3`. Removes all of the caller's subscriptions for
-  the topic whose sender module and metadata match, preserving other subscriptions.
+  the topic whose delivery module and metadata match, preserving other subscriptions.
 
   Missing, duplicate, unknown, or malformed options raise `ArgumentError` without
   removing any subscriptions. To remove all subscriptions for the topic, use
@@ -154,21 +154,21 @@ defmodule Combo.PubSub do
 
   Metadata is matched as an ETS match pattern, not only by equality.
   The atom `:_` matches any value, including within a nested pattern.
-  For example, `{MySender, :_}` matches any metadata for `MySender`, while
-  `{MySender, {:custom, :_}}` matches metadata such as `{:custom, :fast}`
+  For example, `{MyDelivery, :_}` matches any metadata for `MyDelivery`, while
+  `{MyDelivery, {:custom, :_}}` matches metadata such as `{:custom, :fast}`
   and `{:custom, :slow}`. See `Registry.unregister_match/3` for details.
 
   Other processes' subscriptions, subscriptions to other topics, and plain
-  subscriptions without a sender are not removed. If no subscriptions match,
+  subscriptions without custom delivery are not removed. If no subscriptions match,
   this function still returns `:ok`.
 
   ## Example
 
-      iex> PubSub.subscribe(:my_pubsub, "users:123", sender: {MySender, :fast})
+      iex> PubSub.subscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :fast})
       :ok
-      iex> PubSub.subscribe(:my_pubsub, "users:123", sender: {MySender, :slow})
+      iex> PubSub.subscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :slow})
       :ok
-      iex> PubSub.unsubscribe(:my_pubsub, "users:123", sender: {MySender, :fast})
+      iex> PubSub.unsubscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :fast})
       :ok
       # Only the :fast subscription is removed, :slow remains active
 
@@ -176,12 +176,12 @@ defmodule Combo.PubSub do
   @spec unsubscribe(t, topic, keyword) :: :ok
   def unsubscribe(pubsub, topic, opts) when is_atom(pubsub) and is_binary(topic) do
     case opts do
-      [sender: {module, metadata}] when is_atom(module) ->
+      [delivery: {module, metadata}] when is_atom(module) ->
         Registry.unregister_match(pubsub, topic, {module, metadata})
 
       other ->
         raise ArgumentError,
-              "expected exactly one :sender option containing a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
+              "expected exactly one :delivery option containing a {module, metadata} tuple with an atom module, got: #{inspect(other)}"
     end
   end
 

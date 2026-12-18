@@ -43,12 +43,12 @@ defmodule Combo.PubSub.UnitTest do
     end
   end
 
-  describe ":sender" do
-    defmodule TestSender do
-      @behaviour Combo.PubSub.Sender
+  describe ":delivery" do
+    defmodule TestDelivery do
+      @behaviour Combo.PubSub.Delivery
 
       @impl true
-      def send(pid, meta, message, state) do
+      def deliver(pid, meta, message, state) do
         # state doubles as a call counter so tests can observe accumulation
         count = (state || 0) + 1
         Kernel.send(pid, {:sent, meta, message, state})
@@ -61,18 +61,18 @@ defmodule Combo.PubSub.UnitTest do
       end
     end
 
-    defmodule OtherSender do
-      @behaviour Combo.PubSub.Sender
+    defmodule OtherDelivery do
+      @behaviour Combo.PubSub.Delivery
 
       @impl true
-      def send(pid, meta, message, state) do
+      def deliver(pid, meta, message, state) do
         Kernel.send(pid, {:other_sent, meta, message})
         state
       end
     end
 
     defp start_pubsub!(opts \\ []) do
-      name = :"ps_sender_#{:erlang.unique_integer([:positive])}"
+      name = :"ps_delivery_#{:erlang.unique_integer([:positive])}"
       start_supervised!({PubSub, [name: name] ++ opts})
       name
     end
@@ -91,11 +91,11 @@ defmodule Combo.PubSub.UnitTest do
       pid
     end
 
-    defp subscribe_from_new_process(name, sender) do
+    defp subscribe_from_new_process(name, delivery) do
       parent = self()
 
       spawn_link(fn ->
-        PubSub.subscribe(name, "topic", sender: sender)
+        PubSub.subscribe(name, "topic", delivery: delivery)
         send(parent, :subscribed)
         receive do: ({:sent, _, _, state} -> send(parent, {:state, state}))
       end)
@@ -103,34 +103,34 @@ defmodule Combo.PubSub.UnitTest do
       assert_receive :subscribed
     end
 
-    test "subscribe/3 rejects invalid sender values without registering a subscription" do
+    test "subscribe/3 rejects invalid delivery values without registering a subscription" do
       name = start_pubsub!()
 
-      invalid_senders = [
+      invalid_deliveries = [
         nil,
         false,
         :invalid,
-        TestSender,
+        TestDelivery,
         [],
-        {TestSender},
-        {TestSender, :meta, :extra},
-        {"MySender", :meta},
+        {TestDelivery},
+        {TestDelivery, :meta, :extra},
+        {"MyDelivery", :meta},
         {123, :meta}
       ]
 
-      for sender <- invalid_senders do
+      for delivery <- invalid_deliveries do
         assert_raise ArgumentError,
-                     "expected :sender to be a {module, metadata} tuple with an atom module, got: #{inspect(sender)}",
-                     fn -> PubSub.subscribe(name, "topic", sender: sender) end
+                     "expected :delivery to be a {module, metadata} tuple with an atom module, got: #{inspect(delivery)}",
+                     fn -> PubSub.subscribe(name, "topic", delivery: delivery) end
 
         assert Registry.lookup(name, "topic") == []
       end
     end
 
-    test "subscribe/3 accepts a sender with nil metadata" do
+    test "subscribe/3 accepts a delivery module with nil metadata" do
       name = start_pubsub!(registry: [partitions: 1])
 
-      assert :ok = PubSub.subscribe(name, "topic", sender: {TestSender, nil})
+      assert :ok = PubSub.subscribe(name, "topic", delivery: {TestDelivery, nil})
       :ok = PubSub.broadcast(name, "topic", :hello)
 
       assert_receive {:sent, nil, :hello, nil}
@@ -146,13 +146,13 @@ defmodule Combo.PubSub.UnitTest do
       refute_received :hello
     end
 
-    test "broadcast/3 delivers through the sender" do
+    test "broadcast/3 uses custom delivery" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
 
       assert :ok = PubSub.broadcast(name, "topic", :hello)
       assert_received {:sent, :meta, :hello, nil}
-      assert_received {:finalized, TestSender, 1}
+      assert_received {:finalized, TestDelivery, 1}
       refute_received :hello
       refute_received {:sent, _, _, _}
       refute_received {:finalized, _, _}
@@ -167,14 +167,14 @@ defmodule Combo.PubSub.UnitTest do
       refute_received :hello
     end
 
-    test "broadcast!/3 delivers through the sender" do
+    test "broadcast!/3 uses custom delivery" do
       name = start_pubsub!(registry: [partitions: 1])
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
 
       assert :ok = PubSub.broadcast!(name, "topic", :hello)
 
       assert_received {:sent, :meta, :hello, nil}
-      assert_received {:finalized, TestSender, 1}
+      assert_received {:finalized, TestDelivery, 1}
       refute_received :hello
       refute_received {:sent, _, _, _}
       refute_received {:finalized, _, _}
@@ -183,7 +183,7 @@ defmodule Combo.PubSub.UnitTest do
     test "delivers exactly once per subscription" do
       name = start_pubsub!()
 
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
       PubSub.broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, _}
@@ -202,7 +202,7 @@ defmodule Combo.PubSub.UnitTest do
 
     test "state accumulates across subscriptions within a registry partition" do
       name = start_pubsub!(registry: [partitions: 1])
-      for _ <- 1..3, do: subscribe_from_new_process(name, {TestSender, :meta})
+      for _ <- 1..3, do: subscribe_from_new_process(name, {TestDelivery, :meta})
 
       PubSub.broadcast(name, "topic", :hello)
 
@@ -218,9 +218,9 @@ defmodule Combo.PubSub.UnitTest do
 
     test "broadcast invokes optional finalization once with the accumulated state" do
       name = start_pubsub!(registry: [partitions: 1])
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
-      PubSub.subscribe(name, "topic", sender: {OtherSender, :other})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
+      PubSub.subscribe(name, "topic", delivery: {OtherDelivery, :other})
       PubSub.subscribe(name, "topic")
 
       assert :ok = PubSub.broadcast(name, "topic", :hello)
@@ -229,7 +229,7 @@ defmodule Combo.PubSub.UnitTest do
       assert_received {:sent, :meta, :hello, 1}
       assert_received {:other_sent, :other, :hello}
       assert_received :hello
-      assert_received {:finalized, TestSender, 2}
+      assert_received {:finalized, TestDelivery, 2}
       refute_received {:finalized, _, _}
     end
 
@@ -237,7 +237,7 @@ defmodule Combo.PubSub.UnitTest do
       # Registry.dispatch/3 invokes the dispatch function once per partition
       # (concurrently), so each partition starts its accumulator over at nil.
       name = start_pubsub!(registry: [partitions: 2])
-      for _ <- 1..20, do: subscribe_from_new_process(name, {TestSender, :meta})
+      for _ <- 1..20, do: subscribe_from_new_process(name, {TestDelivery, :meta})
 
       PubSub.broadcast(name, "topic", :hello)
 
@@ -251,7 +251,7 @@ defmodule Combo.PubSub.UnitTest do
       assert Enum.count(states, &is_nil/1) == 2
     end
 
-    test "senders and plain subscribers coexist on one topic" do
+    test "custom delivery and plain subscriptions coexist on one topic" do
       name = start_pubsub!()
       parent = self()
 
@@ -262,7 +262,7 @@ defmodule Combo.PubSub.UnitTest do
       end)
 
       assert_receive :subscribed
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
       PubSub.broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, nil}
@@ -283,10 +283,10 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "broadcast_from/4 dispatches messages through the sender, and skips the broadcasting process" do
+    test "broadcast_from/4 uses custom delivery and skips the broadcasting process" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
-      other = spawn_subscriber(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
+      other = spawn_subscriber(name, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.broadcast_from(name, self(), "topic", :hello)
 
@@ -309,10 +309,10 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "broadcast_from!/4 dispatches messages through the sender, and skips the broadcasting process" do
+    test "broadcast_from!/4 uses custom delivery and skips the broadcasting process" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
-      other = spawn_subscriber(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
+      other = spawn_subscriber(name, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.broadcast_from!(name, self(), "topic", :hello)
 
@@ -333,9 +333,9 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "local_broadcast/3 dispatches messages through the sender" do
+    test "local_broadcast/3 uses custom delivery" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.local_broadcast(name, "topic", :hello)
 
@@ -357,10 +357,10 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "local_broadcast_from/4 dispatches messages through the sender, and skips the broadcasting process" do
+    test "local_broadcast_from/4 uses custom delivery and skips the broadcasting process" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
-      other = spawn_subscriber(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
+      other = spawn_subscriber(name, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.local_broadcast_from(name, self(), "topic", :hello)
 
@@ -381,9 +381,9 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "direct_broadcast/4 dispatches messages through the sender" do
+    test "direct_broadcast/4 uses custom delivery" do
       pubsub = start_pubsub!()
-      PubSub.subscribe(pubsub, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(pubsub, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.direct_broadcast(PubSub.node_name(pubsub), pubsub, "topic", :hello)
 
@@ -403,9 +403,9 @@ defmodule Combo.PubSub.UnitTest do
     end
 
     # DONE
-    test "direct_broadcast!/4 dispatches messages through the sender" do
+    test "direct_broadcast!/4 uses custom delivery" do
       pubsub = start_pubsub!()
-      PubSub.subscribe(pubsub, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(pubsub, "topic", delivery: {TestDelivery, :meta})
 
       :ok = PubSub.direct_broadcast!(PubSub.node_name(pubsub), pubsub, "topic", :hello)
 
@@ -413,36 +413,36 @@ defmodule Combo.PubSub.UnitTest do
       refute_receive {:sent, _, _, _}
     end
 
-    test "unsubscribe removes the sender subscription" do
+    test "unsubscribe removes the subscription with custom delivery" do
       name = start_pubsub!()
 
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
       PubSub.unsubscribe(name, "topic")
       PubSub.broadcast(name, "topic", :hello)
 
       refute_received {:sent, :meta, :hello, _}
     end
 
-    test "unsubscribe/3 removes only the caller's matching sender subscriptions" do
+    test "unsubscribe/3 removes only the caller's subscriptions matching the delivery pattern" do
       name = start_pubsub!(registry: [partitions: 1])
       parent = self()
 
       spawn_link(fn ->
-        PubSub.subscribe(name, "topic", sender: {TestSender, :fast})
+        PubSub.subscribe(name, "topic", delivery: {TestDelivery, :fast})
         send(parent, :subscribed)
         receive do: (msg -> send(parent, {:other_subscriber, msg}))
       end)
 
       assert_receive :subscribed
 
-      PubSub.subscribe(name, "topic", sender: {TestSender, :fast})
-      PubSub.subscribe(name, "topic", sender: {TestSender, :fast})
-      PubSub.subscribe(name, "topic", sender: {TestSender, :slow})
-      PubSub.subscribe(name, "topic", sender: {OtherSender, :fast})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :fast})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :fast})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :slow})
+      PubSub.subscribe(name, "topic", delivery: {OtherDelivery, :fast})
       PubSub.subscribe(name, "topic")
-      PubSub.subscribe(name, "other_topic", sender: {TestSender, :fast})
+      PubSub.subscribe(name, "other_topic", delivery: {TestDelivery, :fast})
 
-      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :fast})
+      assert :ok = PubSub.unsubscribe(name, "topic", delivery: {TestDelivery, :fast})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :slow, :hello, _}
@@ -458,17 +458,17 @@ defmodule Combo.PubSub.UnitTest do
     test "unsubscribe/3 matches metadata patterns" do
       name = start_pubsub!(registry: [partitions: 1])
 
-      PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :fast}})
-      PubSub.subscribe(name, "topic", sender: {TestSender, {:custom, :slow}})
-      PubSub.subscribe(name, "topic", sender: {TestSender, :other})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, {:custom, :fast}})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, {:custom, :slow}})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :other})
 
-      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, {:custom, :_}})
+      assert :ok = PubSub.unsubscribe(name, "topic", delivery: {TestDelivery, {:custom, :_}})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :other, :hello, nil}
       refute_received {:sent, {:custom, _}, :hello, _}
 
-      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :_})
+      assert :ok = PubSub.unsubscribe(name, "topic", delivery: {TestDelivery, :_})
       PubSub.local_broadcast(name, "topic", :after_unsubscribe)
       refute_received {:sent, _, :after_unsubscribe, _}
     end
@@ -476,21 +476,21 @@ defmodule Combo.PubSub.UnitTest do
     test "unsubscribe/3 rejects invalid options without removing subscriptions" do
       name = start_pubsub!()
       PubSub.subscribe(name, "topic")
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
       subscriptions = MapSet.new(Registry.lookup(name, "topic"))
 
       invalid_options = [
         [],
         nil,
         :invalid,
-        [sender: nil],
-        [sender: TestSender],
-        [sender: {"MySender", :meta}],
-        [sender: {TestSender}],
-        [sender: {TestSender, :meta, :extra}],
-        [sendre: {TestSender, :meta}],
-        [sender: {TestSender, :meta}, unknown: true],
-        [sender: {TestSender, :meta}, sender: {TestSender, :other}]
+        [delivery: nil],
+        [delivery: TestDelivery],
+        [delivery: {"MyDelivery", :meta}],
+        [delivery: {TestDelivery}],
+        [delivery: {TestDelivery, :meta, :extra}],
+        [delivrey: {TestDelivery, :meta}],
+        [delivery: {TestDelivery, :meta}, unknown: true],
+        [delivery: {TestDelivery, :meta}, delivery: {TestDelivery, :other}]
       ]
 
       for opts <- invalid_options do
@@ -505,9 +505,9 @@ defmodule Combo.PubSub.UnitTest do
 
     test "unsubscribe/3 with no match leaves subscriptions active" do
       name = start_pubsub!()
-      PubSub.subscribe(name, "topic", sender: {TestSender, :meta})
+      PubSub.subscribe(name, "topic", delivery: {TestDelivery, :meta})
 
-      assert :ok = PubSub.unsubscribe(name, "topic", sender: {TestSender, :missing})
+      assert :ok = PubSub.unsubscribe(name, "topic", delivery: {TestDelivery, :missing})
       PubSub.local_broadcast(name, "topic", :hello)
 
       assert_receive {:sent, :meta, :hello, nil}

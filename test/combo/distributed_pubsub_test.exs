@@ -2,7 +2,7 @@ defmodule Combo.PubSub.DistributedTest do
   use Combo.PubSub.NodeCase
 
   alias Combo.PubSub
-  alias Combo.PubSub.RemoteSender
+  alias Combo.PubSub.RemoteDelivery
 
   @node1 :"node1@127.0.0.1"
   @node2 :"node2@127.0.0.1"
@@ -54,17 +54,17 @@ defmodule Combo.PubSub.DistributedTest do
     refute_receive {@node1, :ping}
   end
 
-  test "direct_broadcast/4 delivers through the sender only on the target node", config do
+  test "direct_broadcast/4 uses custom delivery only on the target node", config do
     topic = config.topic
     PubSub.subscribe(config.pubsub, topic)
     spy_on_pubsub(@node2, config.pubsub, self(), topic)
 
-    spy_on_pubsub_with_sender(
+    spy_on_pubsub_with_delivery(
       @node1,
       config.pubsub,
       self(),
       topic,
-      {RemoteSender, {:custom, topic}}
+      {RemoteDelivery, {:custom, topic}}
     )
 
     :ok = PubSub.direct_broadcast(@node1, config.pubsub, topic, :ping)
@@ -78,32 +78,32 @@ defmodule Combo.PubSub.DistributedTest do
     refute_receive {@node2, _}
   end
 
-  test ":sender is honoured for remote subscribers", config do
+  test ":delivery is honoured for remote subscribers", config do
     topic = config.topic
 
-    spy_on_pubsub_with_sender(
+    spy_on_pubsub_with_delivery(
       @node1,
       config.pubsub,
       self(),
       topic,
-      {RemoteSender, {:custom, topic}}
+      {RemoteDelivery, {:custom, topic}}
     )
 
     :ok = PubSub.broadcast(config.pubsub, config.topic, :ping)
     assert_receive {@node1, {:sent, @node1, {:custom, ^topic}, :ping, nil}}
   end
 
-  test "direct_broadcast!/4 delivers through the sender only on the target node", config do
+  test "direct_broadcast!/4 uses custom delivery only on the target node", config do
     topic = config.topic
     PubSub.subscribe(config.pubsub, topic)
     spy_on_pubsub(@node2, config.pubsub, self(), topic)
 
-    spy_on_pubsub_with_sender(
+    spy_on_pubsub_with_delivery(
       @node1,
       config.pubsub,
       self(),
       topic,
-      {RemoteSender, {:custom, topic}}
+      {RemoteDelivery, {:custom, topic}}
     )
 
     :ok = PubSub.direct_broadcast!(@node1, config.pubsub, topic, :ping)

@@ -131,9 +131,9 @@ defmodule Combo.PubSub.NodeCase do
     end)
   end
 
-  def spy_on_pubsub_with_sender(node_name, server \\ @pubsub, target_pid, topic, sender) do
+  def spy_on_pubsub_with_delivery(node_name, server \\ @pubsub, target_pid, topic, delivery) do
     call_node(node_name, fn ->
-      Combo.PubSub.subscribe(server, topic, sender: sender)
+      Combo.PubSub.subscribe(server, topic, delivery: delivery)
 
       loop = fn next ->
         receive do

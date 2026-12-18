@@ -29,11 +29,11 @@ defmodule Combo.PubSubTest do
     pid
   end
 
-  defmodule CustomSender do
-    @behaviour Combo.PubSub.Sender
+  defmodule CustomDelivery do
+    @behaviour Combo.PubSub.Delivery
 
     @impl true
-    def send(pid, metadata, message, state) do
+    def deliver(pid, metadata, message, state) do
       Kernel.send(pid, {:custom, metadata, message})
       state
     end
@@ -66,41 +66,45 @@ defmodule Combo.PubSubTest do
       assert subscribers(config, config.topic) |> length == 0
     end
 
-    test "subscribe and unsubscribe with sender", config do
+    test "subscribe and unsubscribe with custom delivery", config do
       pid = spawn_pid()
       pid2 = spawn_pid()
       assert subscribers(config, config.topic) |> length == 0
 
-      # Subscribe with the same sender and different metadata
+      # Subscribe with the same delivery module and different metadata
       assert :ok =
                rpc(pid, fn ->
-                 PubSub.subscribe(config.pubsub, config.topic, sender: {CustomSender, :custom})
+                 PubSub.subscribe(config.pubsub, config.topic,
+                   delivery: {CustomDelivery, :custom}
+                 )
                end)
 
       assert :ok =
                rpc(pid, fn ->
-                 PubSub.subscribe(config.pubsub, config.topic, sender: {CustomSender, :other})
+                 PubSub.subscribe(config.pubsub, config.topic, delivery: {CustomDelivery, :other})
                end)
 
       assert rpc(pid2, fn -> PubSub.subscribe(config.pubsub, config.topic) end)
 
       # Verify all subscriptions exist
       assert length(subscribers(config, config.topic)) == 3
-      assert {pid, {CustomSender, :custom}} in subscribers(config, config.topic)
-      assert {pid, {CustomSender, :other}} in subscribers(config, config.topic)
+      assert {pid, {CustomDelivery, :custom}} in subscribers(config, config.topic)
+      assert {pid, {CustomDelivery, :other}} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
 
-      # Unsubscribe only the sender subscription with :custom metadata
+      # Unsubscribe only the subscription with custom delivery with :custom metadata
       assert :ok =
                rpc(pid, fn ->
-                 PubSub.unsubscribe(config.pubsub, config.topic, sender: {CustomSender, :custom})
+                 PubSub.unsubscribe(config.pubsub, config.topic,
+                   delivery: {CustomDelivery, :custom}
+                 )
                end)
 
       # Verify only :custom was removed, others remain
       assert length(subscribers(config, config.topic)) == 2
-      assert {pid, {CustomSender, :other}} in subscribers(config, config.topic)
+      assert {pid, {CustomDelivery, :other}} in subscribers(config, config.topic)
       assert {pid2, nil} in subscribers(config, config.topic)
-      refute {pid, {CustomSender, :custom}} in subscribers(config, config.topic)
+      refute {pid, {CustomDelivery, :custom}} in subscribers(config, config.topic)
     end
 
     test "broadcast/3 and broadcast!/3 publish messages to each subscriber",
@@ -124,7 +128,7 @@ defmodule Combo.PubSubTest do
       refute_received :ping
     end
 
-    test "broadcast_from/4 and broadcast_from!/4 skip sender", config do
+    test "broadcast_from/4 and broadcast_from!/4 skip the originating process", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.broadcast_from(config.pubsub, self(), config.topic, :ping)
@@ -166,19 +170,19 @@ defmodule Combo.PubSubTest do
       assert_receive :ping
     end
 
-    test "local_broadcast_from/4 skips sender", config do
+    test "local_broadcast_from/4 skips the originating process", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.local_broadcast_from(config.pubsub, self(), config.topic, :ping)
       refute_received :ping
     end
 
-    test "broadcast delivers to plain and custom sender subscriptions", %{
+    test "broadcast delivers to plain and custom delivery subscriptions", %{
       topic: topic,
       test: test
     } do
       PubSub.subscribe(test, topic)
-      PubSub.subscribe(test, topic, sender: {CustomSender, :special})
+      PubSub.subscribe(test, topic, delivery: {CustomDelivery, :special})
 
       assert :ok = PubSub.broadcast(test, topic, :broadcast)
 
