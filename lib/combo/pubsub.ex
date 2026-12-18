@@ -36,10 +36,10 @@ defmodule Combo.PubSub do
 
   alias Combo.PubSub.Distribution
 
-  @type node_name :: atom() | binary()
   @type t :: atom()
   @type topic :: binary()
   @type message :: term()
+  @type node_name :: Distribution.node_name()
 
   @type registry_option :: {:partitions, pos_integer()} | {:group_by, :pid | :key}
   @type distribution :: module() | {module(), keyword()}

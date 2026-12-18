@@ -3,6 +3,7 @@ defmodule Combo.PubSub.Distribution do
   Defines how PubSub messages are distributed across nodes.
   """
 
+  @type node_name :: atom() | binary()
   @type distribution_name :: atom()
   @type distribution_ref :: {:distribution, module(), distribution_name()}
 
@@ -11,7 +12,7 @@ defmodule Combo.PubSub.Distribution do
   @doc """
   Returns the name the distribution module uses for the current node.
   """
-  @callback node_name(distribution_name()) :: Combo.PubSub.node_name()
+  @callback node_name(distribution_name()) :: node_name()
 
   @doc """
   Returns a child specification for starting the distribution process and its dependencies.
@@ -41,7 +42,7 @@ defmodule Combo.PubSub.Distribution do
   """
   @callback direct_broadcast(
               distribution_name(),
-              node_name :: Combo.PubSub.node_name(),
+              node_name :: node_name(),
               topic :: Combo.PubSub.topic(),
               message :: Combo.PubSub.message()
             ) :: :ok | {:error, term()}
