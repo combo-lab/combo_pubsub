@@ -7,42 +7,45 @@ defmodule Combo.Tracker.Shard do
   @type presence :: {key :: String.t(), meta :: map()}
   @type topic :: String.t()
 
-  @callback init(Keyword.t()) :: {:ok, pid} | {:error, reason :: term}
-  @callback handle_diff(%{topic => {joins :: [presence], leaves :: [presence]}}, state :: term) ::
-              {:ok, state :: term}
-  @callback handle_info(message :: term, state :: term) :: {:noreply, state :: term}
+  @callback init(Keyword.t()) :: {:ok, pid()} | {:error, reason :: term()}
+  @callback handle_diff(
+              %{topic() => {joins :: [presence()], leaves :: [presence()]}},
+              state :: term()
+            ) ::
+              {:ok, state :: term()}
+  @callback handle_info(message :: term(), state :: term()) :: {:noreply, state :: term()}
   @optional_callbacks handle_info: 2
 
   @type t :: %{
           shard_name: String.t(),
           pubsub_server: atom(),
-          tracker: module,
-          tracker_state: any,
+          tracker: module(),
+          tracker_state: any(),
           replica: Replica.t(),
-          report_events_to: any,
+          report_events_to: any(),
           namespaced_topic: String.t(),
-          log_level: boolean | atom,
-          replicas: map,
+          log_level: boolean() | atom(),
+          replicas: map(),
           pending_clockset: [],
           presences: State.t(),
-          broadcast_period: integer,
+          broadcast_period: integer(),
           max_silent_periods: integer(),
           silent_periods: integer(),
-          down_period: integer,
-          permdown_period: integer,
-          clock_sample_periods: integer,
+          down_period: integer(),
+          permdown_period: integer(),
+          clock_sample_periods: integer(),
           deltas: [State.delta()],
-          max_delta_sizes: integer,
-          current_sample_count: integer
+          max_delta_sizes: integer(),
+          current_sample_count: integer()
         }
 
   ## Used by Combo.Tracker for dispatching to appropriate shard
-  @spec name_for_number(atom, non_neg_integer) :: atom
+  @spec name_for_number(atom(), non_neg_integer()) :: atom()
   def name_for_number(prefix, n) when is_number(n) do
     :"#{prefix}_shard#{n}"
   end
 
-  @spec name_for_topic(atom, topic, non_neg_integer) :: atom
+  @spec name_for_topic(atom(), topic(), non_neg_integer()) :: atom()
   def name_for_topic(prefix, topic, pool_size) do
     shard_number = :erlang.phash2(topic, pool_size)
     name_for_number(prefix, shard_number)
@@ -50,12 +53,13 @@ defmodule Combo.Tracker.Shard do
 
   ## Client
 
-  @spec track(pid, pid, topic, term, map()) :: {:ok, ref :: binary} | {:error, reason :: term}
+  @spec track(pid(), pid(), topic(), term(), map()) ::
+          {:ok, ref :: binary()} | {:error, reason :: term()}
   def track(server_pid, pid, topic, key, meta) when is_pid(pid) and is_map(meta) do
     GenServer.call(server_pid, {:track, pid, topic, key, meta})
   end
 
-  @spec untrack(pid, pid, topic, term) :: :ok
+  @spec untrack(pid(), pid(), topic(), term()) :: :ok
   def untrack(server_pid, pid, topic, key) when is_pid(pid) do
     GenServer.call(server_pid, {:untrack, pid, topic, key})
   end
@@ -64,14 +68,14 @@ defmodule Combo.Tracker.Shard do
     GenServer.call(server_pid, {:untrack, pid})
   end
 
-  @spec update(pid, pid, topic, term, map() | (map() -> map())) ::
-          {:ok, ref :: binary} | {:error, reason :: term}
+  @spec update(pid(), pid(), topic(), term(), map() | (map() -> map())) ::
+          {:ok, ref :: binary()} | {:error, reason :: term()}
   def update(server_pid, pid, topic, key, meta)
       when is_pid(pid) and (is_map(meta) or is_function(meta)) do
     GenServer.call(server_pid, {:update, pid, topic, key, meta})
   end
 
-  @spec list(pid | atom, topic) :: [presence]
+  @spec list(pid() | atom(), topic()) :: [presence()]
   def list(server_pid, topic) do
     server_pid
     |> GenServer.call({:list, topic})
@@ -83,14 +87,14 @@ defmodule Combo.Tracker.Shard do
     State.tracked_values(shard_name, topic, [])
   end
 
-  @spec get_by_key(pid | atom, topic, term) :: [{pid, map}]
+  @spec get_by_key(pid() | atom(), topic(), term()) :: [{pid(), map()}]
   def get_by_key(server_pid, topic, key) do
     server_pid
     |> GenServer.call({:list, topic})
     |> State.get_by_key(topic, key)
   end
 
-  @spec graceful_permdown(pid) :: :ok
+  @spec graceful_permdown(pid()) :: :ok
   def graceful_permdown(server_pid) do
     GenServer.call(server_pid, :graceful_permdown)
   end
@@ -436,7 +440,7 @@ defmodule Combo.Tracker.Shard do
 
   defp clock(state), do: State.clocks(state.presences)
 
-  @spec clockset_to_sync(t) :: [State.name()]
+  @spec clockset_to_sync(t()) :: [State.name()]
   defp clockset_to_sync(state) do
     my_ref = Replica.ref(state.replica)
 

@@ -3,12 +3,12 @@ defmodule Combo.Tracker.Clock do
   alias Combo.Tracker.State
 
   @type context :: State.context()
-  @type clock :: {State.name(), context}
+  @type clock :: {State.name(), context()}
 
   @doc """
   Returns a list of replicas from a list of contexts.
   """
-  @spec clockset_replicas([clock]) :: [State.name()]
+  @spec clockset_replicas([clock()]) :: [State.name()]
   def clockset_replicas(clockset) do
     for {replica, _} <- clockset, do: replica
   end
@@ -16,7 +16,7 @@ defmodule Combo.Tracker.Clock do
   @doc """
   Adds a replicas context to a clockset, keeping only dominate contexts.
   """
-  @spec append_clock([clock], clock) :: [clock]
+  @spec append_clock([clock()], clock()) :: [clock()]
   def append_clock(clockset, {_, clock}) when map_size(clock) == 0, do: clockset
 
   def append_clock(clockset, {node, clock}) do
@@ -32,7 +32,7 @@ defmodule Combo.Tracker.Clock do
   @doc """
   Checks if one clock causally dominates the other for all replicas.
   """
-  @spec dominates?(context, context) :: boolean
+  @spec dominates?(context(), context()) :: boolean()
   def dominates?(c1, c2) when map_size(c1) < map_size(c2), do: false
 
   def dominates?(c1, c2) do

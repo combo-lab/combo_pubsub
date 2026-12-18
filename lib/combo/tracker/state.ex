@@ -2,32 +2,32 @@ defmodule Combo.Tracker.State do
   @moduledoc false
   alias Combo.Tracker.{State, Clock}
 
-  @type name :: term
+  @type name :: term()
   @type topic :: String.t()
-  @type key :: term
-  @type meta :: map
+  @type key :: term()
+  @type meta :: map()
   @type ets_id :: :ets.tid()
-  @type clock :: pos_integer
-  @type tag :: {name, clock}
+  @type clock :: pos_integer()
+  @type tag :: {name(), clock()}
   @type cloud :: MapSet.t()
-  @type clouds :: %{name => cloud}
-  @type context :: %{name => clock}
-  @type values :: ets_id | :extracted | %{tag => {pid, topic, key, meta}}
-  @type value :: {{topic, pid, key}, meta, tag}
-  @type key_meta :: {key, meta}
+  @type clouds :: %{name() => cloud()}
+  @type context :: %{name() => clock()}
+  @type values :: ets_id() | :extracted | %{tag() => {pid(), topic(), key(), meta()}}
+  @type value :: {{topic(), pid(), key()}, meta(), tag()}
+  @type key_meta :: {key(), meta()}
   @type delta :: %State{mode: :delta}
-  @type pid_lookup :: {pid, topic, key}
+  @type pid_lookup :: {pid(), topic(), key()}
 
   @type t :: %State{
-          replica: name,
-          context: context,
-          clouds: clouds,
-          values: values,
-          pids: ets_id,
+          replica: name(),
+          context: context(),
+          clouds: clouds(),
+          values: values(),
+          pids: ets_id(),
           mode: :unset | :delta | :normal,
-          delta: :unset | delta,
-          replicas: %{name => :up | :down},
-          range: {context, context}
+          delta: :unset | delta(),
+          replicas: %{name() => :up | :down},
+          range: {context(), context()}
         }
 
   defstruct replica: nil,
@@ -51,7 +51,7 @@ defmodule Combo.Tracker.State do
       %Combo.Tracker.State{...}
 
   """
-  @spec new(name, atom) :: t
+  @spec new(name(), atom()) :: t()
   def new(replica, shard_name) do
     reset_delta(%State{
       replica: replica,
@@ -66,7 +66,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns the causal context for the set.
   """
-  @spec clocks(t) :: {name, context}
+  @spec clocks(t()) :: {name(), context()}
   def clocks(%State{replica: rep, context: ctx} = state) do
     # Exclude down replicas from clocks as they are also not included in
     # deltas. Otherwise if this node knows of a down node X in permdown grace
@@ -79,7 +79,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Adds a new element to the set.
   """
-  @spec join(t, pid, topic, key, meta) :: t
+  @spec join(t(), pid(), topic(), key(), meta()) :: t()
   def join(%State{} = state, pid, topic, key, meta \\ %{}) do
     add(state, pid, topic, key, meta)
   end
@@ -89,7 +89,7 @@ defmodule Combo.Tracker.State do
 
   Atomically updates ETS local entry.
   """
-  @spec leave_join(t, pid, topic, key, meta) :: t
+  @spec leave_join(t(), pid(), topic(), key(), meta()) :: t()
   def leave_join(%State{} = state, pid, topic, key, meta) do
     # Produce remove-like delta
     [{{^topic, ^pid, ^key}, _meta, tag}] = :ets.lookup(state.values, {topic, pid, key})
@@ -107,7 +107,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Removes an element from the set.
   """
-  @spec leave(t, pid, topic, key) :: t
+  @spec leave(t(), pid(), topic(), key()) :: t()
   def leave(%State{pids: pids} = state, pid, topic, key) do
     pids
     |> :ets.match_object({pid, topic, key})
@@ -120,7 +120,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Removes all elements from the set for the given pid.
   """
-  @spec leave(t, pid) :: t
+  @spec leave(t(), pid()) :: t()
   def leave(%State{pids: pids} = state, pid) do
     pids
     |> :ets.lookup(pid)
@@ -132,7 +132,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns a list of elements in the set belonging to an online replica.
   """
-  @spec online_list(t) :: [value]
+  @spec online_list(t()) :: [value()]
   def online_list(%State{values: values} = state) do
     replicas = down_replicas(state)
     :ets.select(values, [{{:_, :_, {:"$1", :_}}, not_in(:"$1", replicas), [:"$_"]}])
@@ -141,7 +141,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns a list of elements for the topic who belong to an online replica.
   """
-  @spec get_by_topic(t, topic) :: [key_meta]
+  @spec get_by_topic(t(), topic()) :: [key_meta()]
   def get_by_topic(%State{values: values} = state, topic) do
     tracked_values(values, topic, down_replicas(state))
   end
@@ -149,7 +149,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns a list of elements for the topic who belong to an online replica.
   """
-  @spec get_by_key(t, topic, key) :: [key_meta]
+  @spec get_by_key(t(), topic(), key()) :: [key_meta()]
   def get_by_key(%State{values: values} = state, topic, key) do
     case tracked_key(values, topic, key, down_replicas(state)) do
       [] -> []
@@ -195,7 +195,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns the element matching the pid, topic, and key.
   """
-  @spec get_by_pid(t, pid, topic, key) :: value | nil
+  @spec get_by_pid(t(), pid(), topic(), key()) :: value() | nil
   def get_by_pid(%State{values: values}, pid, topic, key) do
     case :ets.lookup(values, {topic, pid, key}) do
       [] -> nil
@@ -206,7 +206,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns all elements for the pid.
   """
-  @spec get_by_pid(t, pid) :: [value]
+  @spec get_by_pid(t(), pid()) :: [value()]
   def get_by_pid(%State{pids: pids, values: values}, pid) do
     case :ets.lookup(pids, pid) do
       [] ->
@@ -225,7 +225,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Checks if set has a non-empty delta.
   """
-  @spec has_delta?(t) :: boolean
+  @spec has_delta?(t()) :: boolean()
   def has_delta?(%State{delta: %State{clouds: clouds}}) do
     Enum.find(clouds, fn {_name, cloud} -> MapSet.size(cloud) != 0 end)
   end
@@ -233,7 +233,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Resets the set's delta.
   """
-  @spec reset_delta(t) :: t
+  @spec reset_delta(t()) :: t()
   def reset_delta(%State{context: ctx, replica: replica} = state) do
     delta_ctx = Map.take(ctx, [replica])
     delta = %State{replica: replica, values: %{}, range: {delta_ctx, delta_ctx}, mode: :delta}
@@ -246,7 +246,7 @@ defmodule Combo.Tracker.State do
   Used when merging two sets.
   """
 
-  @spec extract(t, remote_ref :: name, context) :: t | {t, values}
+  @spec extract(t(), remote_ref :: name(), context()) :: t() | {t(), values()}
   def extract(
         %State{mode: :delta, values: values, clouds: clouds} = state,
         remote_ref,
@@ -325,8 +325,8 @@ defmodule Combo.Tracker.State do
 
       {%Combo.Tracker.State{}, [...], [...]}
   """
-  @spec merge(local :: t, {remote :: t, values} | delta) ::
-          {new_local :: t, joins :: [value], leaves :: [value]}
+  @spec merge(local :: t(), {remote :: t(), values()} | delta()) ::
+          {new_local :: t(), joins :: [value()], leaves :: [value()]}
   def merge(%State{} = local, %State{mode: :delta, values: remote_map} = remote) do
     merge(local, remote, remote_map)
   end
@@ -372,7 +372,7 @@ defmodule Combo.Tracker.State do
     {new_state, joins, leaves}
   end
 
-  @spec accumulate_joins(t, values) :: joins :: {[pid_lookup], [values]}
+  @spec accumulate_joins(t(), values()) :: joins :: {[pid_lookup()], [values()]}
   defp accumulate_joins(local, remote_map) do
     %State{context: context, clouds: clouds} = local
 
@@ -386,8 +386,8 @@ defmodule Combo.Tracker.State do
     end)
   end
 
-  @spec observe_removes(t, t, map) ::
-          {clouds, delta, leaves :: [value], removed_pids :: [pid_lookup]}
+  @spec observe_removes(t(), t(), map()) ::
+          {clouds(), delta(), leaves :: [value()], removed_pids :: [pid_lookup()]}
   defp observe_removes(%State{values: values, delta: delta} = local, remote, remote_map) do
     unioned_clouds = union_clouds(local, remote)
     %State{context: remote_context, clouds: remote_clouds} = remote
@@ -485,7 +485,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Marks a replica as up in the set and returns rejoined users.
   """
-  @spec replica_up(t, name) :: {t, joins :: [values], leaves :: []}
+  @spec replica_up(t(), name()) :: {t(), joins :: [values()], leaves :: []}
   def replica_up(%State{replicas: replicas, context: ctx} = state, replica) do
     {%{state | context: Map.put_new(ctx, replica, 0), replicas: Map.put(replicas, replica, :up)},
      replica_users(state, replica), []}
@@ -494,7 +494,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Marks a replica as down in the set and returns left users.
   """
-  @spec replica_down(t, name) :: {t, joins :: [], leaves :: [values]}
+  @spec replica_down(t(), name()) :: {t(), joins :: [], leaves :: [values()]}
   def replica_down(%State{replicas: replicas} = state, replica) do
     {%{state | replicas: Map.put(replicas, replica, :down)}, [], replica_users(state, replica)}
   end
@@ -502,7 +502,7 @@ defmodule Combo.Tracker.State do
   @doc """
   Removes all elements for replicas that are permanently gone.
   """
-  @spec remove_down_replicas(t, name) :: t
+  @spec remove_down_replicas(t(), name()) :: t()
   def remove_down_replicas(
         %State{mode: :normal, context: ctx, values: values, pids: pids} = state,
         replica
@@ -544,14 +544,14 @@ defmodule Combo.Tracker.State do
   @doc """
   Returns the dize of the delta.
   """
-  @spec delta_size(delta) :: pos_integer
+  @spec delta_size(delta()) :: pos_integer()
   def delta_size(%State{mode: :delta, clouds: clouds, values: values}) do
     Enum.reduce(clouds, map_size(values), fn {_name, cloud}, sum ->
       sum + MapSet.size(cloud)
     end)
   end
 
-  @spec add(t, pid, topic, key, meta) :: t
+  @spec add(t(), pid(), topic(), key(), meta()) :: t()
   defp add(%State{} = state, pid, topic, key, meta) do
     state
     |> bump_clock()
@@ -565,7 +565,7 @@ defmodule Combo.Tracker.State do
     put_in(state.delta.values[tag], {pid, topic, key, meta})
   end
 
-  @spec remove(t, pid, topic, key) :: t
+  @spec remove(t(), pid(), topic(), key()) :: t()
   defp remove(%State{pids: pids, values: values} = state, pid, topic, key) do
     [{{^topic, ^pid, ^key}, _meta, tag}] = :ets.lookup(values, {topic, pid, key})
     1 = :ets.select_delete(values, [{{{topic, pid, key}, :_, :_}, [], [true]}])
@@ -576,7 +576,7 @@ defmodule Combo.Tracker.State do
     bump_clock(%{state | clouds: pruned_clouds, delta: new_delta})
   end
 
-  @spec remove_delta_tag(delta, tag) :: delta
+  @spec remove_delta_tag(delta(), tag()) :: delta()
   defp remove_delta_tag(%{mode: :delta, values: values, clouds: clouds} = delta, tag) do
     %{delta | clouds: put_tag(clouds, tag), values: Map.delete(values, tag)}
   end
@@ -586,7 +586,7 @@ defmodule Combo.Tracker.State do
 
   Called as needed and after merges.
   """
-  @spec compact(t) :: t
+  @spec compact(t()) :: t()
   def compact(%State{context: ctx, clouds: clouds} = state) do
     {new_ctx, new_clouds} =
       Enum.reduce(clouds, {ctx, clouds}, fn {name, cloud}, {ctx_acc, clouds_acc} ->
@@ -597,7 +597,7 @@ defmodule Combo.Tracker.State do
     put_context(%{state | clouds: new_clouds}, new_ctx)
   end
 
-  @spec do_compact(context, sorted_cloud_list :: list) :: {context, cloud}
+  @spec do_compact(context(), sorted_cloud_list :: list()) :: {context(), cloud()}
   defp do_compact(ctx, cloud) do
     Enum.reduce(cloud, {ctx, []}, fn {replica, clock} = tag, {ctx_acc, cloud_acc} ->
       case ctx_acc do
@@ -636,13 +636,13 @@ defmodule Combo.Tracker.State do
     end
   end
 
-  @spec tag(t) :: tag
+  @spec tag(t()) :: tag()
   defp tag(%State{replica: rep} = state), do: {rep, clock(state)}
 
-  @spec clock(t) :: clock
+  @spec clock(t()) :: clock()
   defp clock(%State{replica: rep, context: ctx}), do: Map.get(ctx, rep, 0)
 
-  @spec bump_clock(t) :: t
+  @spec bump_clock(t()) :: t()
   defp bump_clock(
          %State{mode: :normal, replica: rep, clouds: clouds, context: ctx, delta: delta} = state
        ) do
@@ -663,12 +663,12 @@ defmodule Combo.Tracker.State do
     %{state | context: new_ctx, delta: %{delta | range: {start_clock, new_end}}}
   end
 
-  @spec down_replicas(t) :: [name]
+  @spec down_replicas(t()) :: [name()]
   defp down_replicas(%State{replicas: replicas}) do
     for {replica, :down} <- replicas, do: replica
   end
 
-  @spec replica_users(t, name) :: [value]
+  @spec replica_users(t(), name()) :: [value()]
   defp replica_users(%State{values: values}, replica) do
     :ets.match_object(values, {:_, :_, {replica, :_}})
   end

@@ -115,7 +115,7 @@ defmodule Combo.PubSub do
       as the module; otherwise, `ArgumentError` is raised.
 
   """
-  @spec subscribe(t, topic, keyword) :: :ok | {:error, term}
+  @spec subscribe(t(), topic(), keyword()) :: :ok | {:error, term()}
   def subscribe(pubsub, topic, opts \\ [])
       when is_atom(pubsub) and is_binary(topic) and is_list(opts) do
     meta =
@@ -142,7 +142,7 @@ defmodule Combo.PubSub do
 
   To remove only subscriptions matching a delivery pattern, use `unsubscribe/3`.
   """
-  @spec unsubscribe(t, topic) :: :ok
+  @spec unsubscribe(t(), topic()) :: :ok
   def unsubscribe(pubsub, topic) when is_atom(pubsub) and is_binary(topic) do
     Registry.unregister(pubsub, topic)
   end
@@ -179,7 +179,7 @@ defmodule Combo.PubSub do
       # Only the :fast subscription is removed, :slow remains active
 
   """
-  @spec unsubscribe(t, topic, keyword) :: :ok
+  @spec unsubscribe(t(), topic(), keyword()) :: :ok
   def unsubscribe(pubsub, topic, opts) when is_atom(pubsub) and is_binary(topic) do
     case opts do
       [delivery: {module, metadata}] when is_atom(module) ->
@@ -197,7 +197,7 @@ defmodule Combo.PubSub do
   If distribution returns `{:error, reason}`, the error is returned without
   dispatching the message locally.
   """
-  @spec broadcast(t, topic, message) :: :ok | {:error, term}
+  @spec broadcast(t(), topic(), message()) :: :ok | {:error, term()}
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     with :ok <- Distribution.broadcast(pubsub, topic, message) do
@@ -208,7 +208,7 @@ defmodule Combo.PubSub do
   @doc """
   Like `broadcast/3`, but excludes the subscriber identified by `from`.
   """
-  @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
+  @spec broadcast_from(t(), pid(), topic(), message()) :: :ok | {:error, term()}
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
     with :ok <- Distribution.broadcast(pubsub, topic, message) do
@@ -219,7 +219,7 @@ defmodule Combo.PubSub do
   @doc """
   Broadcasts `message` to subscribers of `topic` on the current node only.
   """
-  @spec local_broadcast(t, topic, message) :: :ok
+  @spec local_broadcast(t(), topic(), message()) :: :ok
   def local_broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     Dispatcher.dispatch(pubsub, :none, topic, message)
@@ -228,7 +228,7 @@ defmodule Combo.PubSub do
   @doc """
   Like `local_broadcast/3`, but excludes the subscriber identified by `from`.
   """
-  @spec local_broadcast_from(t, pid, topic, message) :: :ok
+  @spec local_broadcast_from(t(), pid(), topic(), message()) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
     Dispatcher.dispatch(pubsub, from, topic, message)
@@ -239,7 +239,7 @@ defmodule Combo.PubSub do
 
   For the current node, use `local_broadcast/3` to bypass the distribution module.
   """
-  @spec direct_broadcast(t, node_name, topic, message) :: :ok | {:error, term}
+  @spec direct_broadcast(t(), node_name(), topic(), message()) :: :ok | {:error, term()}
   def direct_broadcast(pubsub, node_name, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     Distribution.direct_broadcast(pubsub, node_name, topic, message)
@@ -248,7 +248,7 @@ defmodule Combo.PubSub do
   @doc """
   Raising version of `broadcast/3`.
   """
-  @spec broadcast!(t, topic, message) :: :ok
+  @spec broadcast!(t(), topic(), message()) :: :ok
   def broadcast!(pubsub, topic, message) do
     case broadcast(pubsub, topic, message) do
       :ok -> :ok
@@ -259,7 +259,7 @@ defmodule Combo.PubSub do
   @doc """
   Raising version of `broadcast_from/4`.
   """
-  @spec broadcast_from!(t, pid, topic, message) :: :ok
+  @spec broadcast_from!(t(), pid(), topic(), message()) :: :ok
   def broadcast_from!(pubsub, from, topic, message) do
     case broadcast_from(pubsub, from, topic, message) do
       :ok -> :ok
@@ -270,7 +270,7 @@ defmodule Combo.PubSub do
   @doc """
   Raising version of `direct_broadcast/4`.
   """
-  @spec direct_broadcast!(t, node_name, topic, message) :: :ok
+  @spec direct_broadcast!(t(), node_name(), topic(), message()) :: :ok
   def direct_broadcast!(pubsub, node_name, topic, message) do
     case direct_broadcast(pubsub, node_name, topic, message) do
       :ok -> :ok
@@ -281,6 +281,6 @@ defmodule Combo.PubSub do
   @doc """
   Returns the node name of the pubsub server.
   """
-  @spec node_name(t) :: node_name
+  @spec node_name(t()) :: node_name()
   defdelegate node_name(pubsub), to: Distribution
 end

@@ -24,7 +24,7 @@ defmodule Combo.Tracker.DeltaGeneration do
     end
   end
 
-  @spec push(State.t(), [State.delta()], State.delta(), [pos_integer]) :: [State.delta()]
+  @spec push(State.t(), [State.delta()], State.delta(), [pos_integer()]) :: [State.delta()]
   def push(%State{mode: :normal} = parent, [] = _generations, %State{mode: :delta} = delta, opts) do
     parent.delta
     |> List.duplicate(Enum.count(opts))

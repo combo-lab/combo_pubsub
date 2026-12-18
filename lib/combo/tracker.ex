@@ -98,7 +98,7 @@ defmodule Combo.Tracker do
   use Supervisor
   alias Combo.Tracker.Shard
 
-  @type presence :: {key :: String.t(), meta :: map}
+  @type presence :: {key :: String.t(), meta :: map()}
   @type topic :: String.t()
 
   @callback init(opts :: Keyword.t()) :: {:ok, state :: term()} | {:error, reason :: term()}
@@ -159,7 +159,8 @@ defmodule Combo.Tracker do
       {:error, {:already_tracked, #PID<0.56.0>, "lobby", "123"}}
 
   """
-  @spec track(atom, pid, topic, term, map) :: {:ok, ref :: binary} | {:error, reason :: term}
+  @spec track(atom(), pid(), topic(), term(), map()) ::
+          {:ok, ref :: binary()} | {:error, reason :: term()}
   def track(tracker_name, pid, topic, key, meta) when is_pid(pid) and is_map(meta) do
     tracker_name
     |> Shard.name_for_topic(topic, pool_size(tracker_name))
@@ -187,7 +188,7 @@ defmodule Combo.Tracker do
       :ok
 
   """
-  @spec untrack(atom, pid, topic, term) :: :ok
+  @spec untrack(atom(), pid(), topic(), term()) :: :ok
   def untrack(tracker_name, pid, topic, key) when is_pid(pid) do
     tracker_name
     |> Shard.name_for_topic(topic, pool_size(tracker_name))
@@ -221,8 +222,8 @@ defmodule Combo.Tracker do
       {:ok, "1WpAofWYIAA="}
 
   """
-  @spec update(atom, pid, topic, term, map | (map -> map)) ::
-          {:ok, ref :: binary} | {:error, reason :: term}
+  @spec update(atom(), pid(), topic(), term(), map() | (map() -> map())) ::
+          {:ok, ref :: binary()} | {:error, reason :: term()}
   def update(tracker_name, pid, topic, key, meta)
       when is_pid(pid) and (is_map(meta) or is_function(meta)) do
     tracker_name
@@ -246,7 +247,7 @@ defmodule Combo.Tracker do
       [{123, %{name: "user 123"}}, {456, %{name: "user 456"}}]
 
   """
-  @spec list(atom, topic) :: [presence]
+  @spec list(atom(), topic()) :: [presence()]
   def list(tracker_name, topic) do
     tracker_name
     |> Shard.name_for_topic(topic, pool_size(tracker_name))
@@ -269,7 +270,7 @@ defmodule Combo.Tracker do
       iex> Combo.Tracker.get_by_key(MyTracker, "lobby", "user1")
       [{#PID<0.88.0>, %{name: "User 1"}}, {#PID<0.89.0>, %{name: "User 1"}}]
   """
-  @spec get_by_key(atom, topic, term) :: [{pid, map}]
+  @spec get_by_key(atom(), topic(), term()) :: [{pid(), map()}]
   def get_by_key(tracker_name, topic, key) do
     tracker_name
     |> Shard.name_for_topic(topic, pool_size(tracker_name))
@@ -285,7 +286,7 @@ defmodule Combo.Tracker do
       :ok
 
   """
-  @spec graceful_permdown(atom) :: :ok
+  @spec graceful_permdown(atom()) :: :ok
   def graceful_permdown(tracker_name) do
     shard_multicall(tracker_name, :graceful_permdown)
     Supervisor.stop(tracker_name)
