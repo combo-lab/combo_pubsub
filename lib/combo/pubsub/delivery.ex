@@ -45,6 +45,8 @@ defmodule Combo.PubSub.Delivery do
   Its return value is ignored. Delivery modules are finalized in no particular order.
   """
 
+  ## Behaviour callbacks
+
   @callback deliver(pid :: pid(), meta :: term(), message :: term(), state :: term()) :: term()
 
   @doc """
@@ -55,4 +57,28 @@ defmodule Combo.PubSub.Delivery do
   @callback finalize(state :: term()) :: term()
 
   @optional_callbacks finalize: 1
+
+  ## Internal API for Combo.PubSub.Dispatcher
+
+  @doc false
+  def deliver_entry({pid, {delivery_module, metadata}}, message, states)
+      when is_atom(delivery_module) do
+    state = Map.get(states, delivery_module)
+    new_state = delivery_module.deliver(pid, metadata, message, state)
+    Map.put(states, delivery_module, new_state)
+  end
+
+  def deliver_entry({pid, _delivery}, message, states) do
+    send(pid, message)
+    states
+  end
+
+  @doc false
+  def finalize_all(states) do
+    Enum.each(states, fn {delivery_module, state} ->
+      if function_exported?(delivery_module, :finalize, 1) do
+        delivery_module.finalize(state)
+      end
+    end)
+  end
 end
