@@ -13,38 +13,39 @@ defmodule Combo.PubSub.Supervisor do
 
   @impl true
   def init(opts) do
-    opts = Keyword.validate!(opts, [:name, registry: [], adapter: Combo.PubSub.Adapters.PG])
+    opts =
+      Keyword.validate!(opts, [:name, registry: [], distribution: Combo.PubSub.Distribution.PG])
 
     pubsub = opts[:name]
 
-    {adapter, adapter_opts} = normalize_adapter(opts[:adapter])
-    adapter_name = Module.concat(pubsub, "Adapter")
-    adapter_opts = Keyword.merge(adapter_opts, name: adapter_name, pubsub: pubsub)
+    {distribution, distribution_opts} = normalize_distribution(opts[:distribution])
+    distribution_name = Module.concat(pubsub, "Distribution")
+    distribution_opts = Keyword.merge(distribution_opts, name: distribution_name, pubsub: pubsub)
 
-    registry_opts = registry_options(pubsub, {adapter, adapter_name}, opts[:registry])
+    registry_opts = registry_options(pubsub, {distribution, distribution_name}, opts[:registry])
 
     children = [
       {Registry, registry_opts},
-      {adapter, adapter_opts}
+      {distribution, distribution_opts}
     ]
 
     Supervisor.init(children, strategy: :rest_for_one)
   end
 
-  defp normalize_adapter(module) when is_atom(module) do
+  defp normalize_distribution(module) when is_atom(module) do
     {module, []}
   end
 
-  defp normalize_adapter({module, opts}) when is_atom(module) and is_list(opts) do
+  defp normalize_distribution({module, opts}) when is_atom(module) and is_list(opts) do
     {module, opts}
   end
 
-  defp registry_options(pubsub, adapter, opts) do
+  defp registry_options(pubsub, distribution, opts) do
     opts = Keyword.validate!(opts, [:partitions, :group_by])
 
     [
       name: pubsub,
-      meta: [adapter: adapter],
+      meta: [distribution: distribution],
       partitions: Keyword.get_lazy(opts, :partitions, &registry_default_partitions/0),
       keys: registry_keys(Keyword.get(opts, :group_by, :pid))
     ]

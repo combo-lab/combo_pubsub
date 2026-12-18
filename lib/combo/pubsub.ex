@@ -26,16 +26,12 @@ defmodule Combo.PubSub do
       iex> Process.info(self(), :messages)
       {:messages, [{:user_update, %{id: 123, name: "Shane"}}]}
 
-  ## Adapters
+  ## Distribution
 
-  Adapters propagate messages between nodes. Select an adapter with the
-  `:adapter` option when starting a PubSub server.
+  The `:distribution` option controls how messages travel between nodes.
 
-  The built-in adapter is `Combo.PubSub.Adapters.PG`, which is also the default.
-  See its module doc for more information.
-
-  And, see `Combo.PubSub.Adapter` for the behaviour required to implement
-  a custom adapter.
+  By default, `Combo.PubSub.Distribution.PG` is used. To implement a custom
+  distribution module, see `Combo.PubSub.Distribution`.
   """
 
   @type node_name :: atom() | binary()
@@ -44,8 +40,9 @@ defmodule Combo.PubSub do
   @type message :: term()
 
   @type registry_option :: {:partitions, pos_integer()} | {:group_by, :pid | :key}
-  @type adapter :: module() | {module(), keyword()}
-  @type option :: {:name, t()} | {:registry, [registry_option()]} | {:adapter, adapter()}
+  @type distribution :: module() | {module(), keyword()}
+  @type option ::
+          {:name, t()} | {:registry, [registry_option()]} | {:distribution, distribution()}
 
   defmodule BroadcastError do
     defexception [:message]
@@ -66,10 +63,10 @@ defmodule Combo.PubSub do
     * `:name` - the name of the pubsub server to be started.
     * `:registry` - local subscription storage options, for example
       `registry: [partitions: 4, group_by: :pid]`. See below.
-    * `:adapter` - an adapter module or `{module, options}` tuple, for example
-      `adapter: {Combo.PubSub.Adapters.PG, pool_size: 4}`. A module alone
-      uses an empty options list. Defaults to `Combo.PubSub.Adapters.PG`.
-      See the adapter's documentation for more information.
+    * `:distribution` - a distribution module or `{module, options}` tuple, for example
+      `distribution: {Combo.PubSub.Distribution.PG, pool_size: 4}`. A module alone
+      uses an empty options list. Defaults to `Combo.PubSub.Distribution.PG`.
+      See the distribution module's documentation for supported options.
 
   ## Registry options
 
@@ -198,9 +195,9 @@ defmodule Combo.PubSub do
   @spec broadcast(t, topic, message) :: :ok | {:error, term}
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
+    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
 
-    with :ok <- adapter.broadcast(name, topic, message) do
+    with :ok <- distribution.broadcast(name, topic, message) do
       dispatch(pubsub, :none, topic, message)
     end
   end
@@ -222,9 +219,9 @@ defmodule Combo.PubSub do
   @spec broadcast_from(t, pid, topic, message) :: :ok | {:error, term}
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
+    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
 
-    with :ok <- adapter.broadcast(name, topic, message) do
+    with :ok <- distribution.broadcast(name, topic, message) do
       dispatch(pubsub, from, topic, message)
     end
   end
@@ -280,8 +277,8 @@ defmodule Combo.PubSub do
   @spec direct_broadcast(node_name, t, topic, message) :: :ok | {:error, term}
   def direct_broadcast(node_name, pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
-    adapter.direct_broadcast(name, node_name, topic, message)
+    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
+    distribution.direct_broadcast(name, node_name, topic, message)
   end
 
   @doc """
@@ -322,8 +319,8 @@ defmodule Combo.PubSub do
   """
   @spec node_name(t) :: node_name
   def node_name(pubsub) do
-    {:ok, {adapter, name}} = Registry.meta(pubsub, :adapter)
-    adapter.node_name(name)
+    {:ok, {distribution, name}} = Registry.meta(pubsub, :distribution)
+    distribution.node_name(name)
   end
 
   defp dispatch(pubsub, from, topic, message) do

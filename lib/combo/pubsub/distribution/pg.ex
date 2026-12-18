@@ -1,11 +1,9 @@
-defmodule Combo.PubSub.Adapters.PG do
+defmodule Combo.PubSub.Distribution.PG do
   @moduledoc """
-  The adapter based on `:pg`.
+  Distributes PubSub messages between connected nodes using Distributed Erlang
+  and `:pg`.
 
-  It uses Distributed Erlang and `:pg` to propagate messages between connected
-  nodes.
-
-  Its `:pool_size` option controls the number of adapter workers per node
+  The `:pool_size` option controls the number of PG workers per node
   and defaults to `1`. The `:broadcast_pool_size` option sets the number of
   groups used for broadcasting and defaults to `:pool_size`. Both sizes must
   be positive integers, and `:broadcast_pool_size` must not exceed `:pool_size`.
@@ -26,7 +24,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   1. All nodes running with `pool_size: 1`:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 1}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 1}}
   ```
 
   ```mermaid
@@ -44,8 +44,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   2. All nodes running with new pool size but keep broadcasting on the old size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub,
-   adapter: {Combo.PubSub.Adapters.PG, pool_size: 2, broadcast_pool_size: 1}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
   ```
 
   ```mermaid
@@ -79,7 +80,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   3. All nodes running with new pool size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 2}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2}}
   ```
 
   ```mermaid
@@ -120,7 +123,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   1. All nodes running with `pool_size: 2`:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 2}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2}}
   ```
 
   ```mermaid
@@ -141,8 +146,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   2. All nodes running with old pool size but keep broadcasting on the new size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub,
-   adapter: {Combo.PubSub.Adapters.PG, pool_size: 2, broadcast_pool_size: 1}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
   ```
 
   ```mermaid
@@ -178,7 +184,9 @@ defmodule Combo.PubSub.Adapters.PG do
 
   3. All nodes running with new pool size:
   ```elixir
-  {Combo.PubSub, name: :my_pubsub, adapter: {Combo.PubSub.Adapters.PG, pool_size: 1}}
+  {Combo.PubSub,
+   name: :my_pubsub,
+   distribution: {Combo.PubSub.Distribution.PG, pool_size: 1}}
   ```
 
   ```mermaid
@@ -210,20 +218,20 @@ defmodule Combo.PubSub.Adapters.PG do
 
   """
 
-  @behaviour Combo.PubSub.Adapter
+  @behaviour Combo.PubSub.Distribution
   use Supervisor
   alias __MODULE__.Worker
 
   @type option :: {:pool_size, pos_integer()} | {:broadcast_pool_size, pos_integer()}
 
-  ## Adapter callbacks
+  ## Distribution callbacks
 
   @impl true
   def node_name(_), do: node()
 
   @impl true
-  def broadcast(adapter_name, topic, message) do
-    broadcast_group = select_broadcast_group(adapter_name)
+  def broadcast(distribution_name, topic, message) do
+    broadcast_group = select_broadcast_group(distribution_name)
     pids = members(broadcast_group)
     message = forward_to_local(topic, message)
 
@@ -235,8 +243,8 @@ defmodule Combo.PubSub.Adapters.PG do
   end
 
   @impl true
-  def direct_broadcast(adapter_name, node, topic, message) do
-    broadcast_group = select_broadcast_group(adapter_name)
+  def direct_broadcast(distribution_name, node, topic, message) do
+    broadcast_group = select_broadcast_group(distribution_name)
     worker = build_worker_name(broadcast_group)
     message = forward_to_local(topic, message)
     send({worker, node}, message)
@@ -278,11 +286,11 @@ defmodule Combo.PubSub.Adapters.PG do
   end
 
   @impl true
-  def init({pubsub, adapter_name, pool_size, broadcast_pool_size}) do
-    listener_groups = build_group_names(adapter_name, pool_size)
-    broadcast_groups = build_group_names(adapter_name, broadcast_pool_size)
+  def init({pubsub, distribution_name, pool_size, broadcast_pool_size}) do
+    listener_groups = build_group_names(distribution_name, pool_size)
+    broadcast_groups = build_group_names(distribution_name, broadcast_pool_size)
 
-    persistent_broadcast_groups(adapter_name, broadcast_groups)
+    persistent_broadcast_groups(distribution_name, broadcast_groups)
 
     children =
       for group <- listener_groups do
@@ -293,21 +301,23 @@ defmodule Combo.PubSub.Adapters.PG do
     Supervisor.init(children, strategy: :one_for_one)
   end
 
-  defp build_group_names(adapter_name, pool_size) do
-    for number <- 1..pool_size, do: build_group_name(adapter_name, number)
+  defp build_group_names(distribution_name, pool_size) do
+    for number <- 1..pool_size, do: build_group_name(distribution_name, number)
   end
 
-  defp build_group_name(adapter, number), do: Module.concat(adapter, "Group#{number}")
+  defp build_group_name(distribution_name, number),
+    do: Module.concat(distribution_name, "Group#{number}")
+
   defp build_worker_name(group), do: Module.concat(group, "Worker")
 
-  defp persistent_broadcast_groups(adapter_name, broadcast_groups) do
+  defp persistent_broadcast_groups(distribution_name, broadcast_groups) do
     # convert the list to a tuple for faster access
     broadcast_groups_tuple = List.to_tuple(broadcast_groups)
-    :persistent_term.put(adapter_name, broadcast_groups_tuple)
+    :persistent_term.put(distribution_name, broadcast_groups_tuple)
   end
 
-  defp select_broadcast_group(adapter_name) do
-    broadcast_groups_tuple = :persistent_term.get(adapter_name)
+  defp select_broadcast_group(distribution_name) do
+    broadcast_groups_tuple = :persistent_term.get(distribution_name)
     index = :erlang.phash2(self(), tuple_size(broadcast_groups_tuple))
     elem(broadcast_groups_tuple, index)
   end
@@ -322,11 +332,11 @@ defmodule Combo.PubSub.Adapters.PG do
   end
 end
 
-defmodule Combo.PubSub.Adapters.PG.Worker do
+defmodule Combo.PubSub.Distribution.PG.Worker do
   @moduledoc false
   use GenServer
 
-  alias Combo.PubSub.Adapters.PG
+  alias Combo.PubSub.Distribution.PG
   alias Combo.PubSub.Dispatcher
 
   @doc false

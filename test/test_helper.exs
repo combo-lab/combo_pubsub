@@ -1,9 +1,12 @@
 Logger.configure(level: :info)
-Application.put_env(:combo_pubsub, :test_adapter, {Combo.PubSub.Adapters.PG, []})
+Application.put_env(:combo_pubsub, :test_distribution, {Combo.PubSub.Distribution.PG, []})
 exclude = Keyword.get(ExUnit.configuration(), :exclude, [])
 
 Supervisor.start_link(
-  [{Combo.PubSub, name: Combo.PubSubTest, adapter: {Combo.PubSub.Adapters.PG, pool_size: 4}}],
+  [
+    {Combo.PubSub,
+     name: Combo.PubSubTest, distribution: {Combo.PubSub.Distribution.PG, pool_size: 4}}
+  ],
   strategy: :one_for_one
 )
 

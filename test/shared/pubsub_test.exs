@@ -1,14 +1,14 @@
 defmodule Combo.PubSubTest do
   @moduledoc """
-  Sets up PubSub Adapter testcases.
+  Shared PubSub tests for distribution modules.
 
   ## Usage
 
-  To test a PubSub adapter, set the `:test_adapter` on the `:combo_pubsub`
-  configuration and require this file, ie:
+  To test a distribution module, set `:test_distribution` in the `:combo_pubsub`
+  application environment and require this file:
 
-      # your_pubsub_adapter_test.exs
-      Application.put_env(:combo_pubsub, :test_adapter, {Combo.PubSub.Adapters.PG, []})
+      # your_pubsub_distribution_test.exs
+      Application.put_env(:combo_pubsub, :test_distribution, {Combo.PubSub.Distribution.PG, []})
       Code.require_file "../deps/combo_pubsub/test/shared/pubsub_test.exs", __DIR__
 
   """
@@ -40,8 +40,8 @@ defmodule Combo.PubSubTest do
   end
 
   setup config do
-    adapter = Application.fetch_env!(:combo_pubsub, :test_adapter)
-    start_supervised!({PubSub, name: config.test, adapter: adapter})
+    distribution = Application.fetch_env!(:combo_pubsub, :test_distribution)
+    start_supervised!({PubSub, name: config.test, distribution: distribution})
 
     opts = %{
       pubsub: config.test,

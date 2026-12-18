@@ -1,22 +1,22 @@
-defmodule Combo.PubSub.Adapter do
+defmodule Combo.PubSub.Distribution do
   @moduledoc """
-  Defines the behaviour for adapters that propagate messages between nodes.
+  Defines how PubSub messages are distributed across nodes.
   """
 
-  @type adapter_name :: atom()
+  @type distribution_name :: atom()
 
   @doc """
-  Returns the name of the current node as identified by the adapter.
+  Returns the name the distribution module uses for the current node.
   """
-  @callback node_name(adapter_name()) :: Combo.PubSub.node_name()
+  @callback node_name(distribution_name()) :: Combo.PubSub.node_name()
 
   @doc """
-  Returns a child specification for starting the adapter and its dependencies.
+  Returns a child specification for starting the distribution process and its dependencies.
 
-  Receives the adapter's options with two keys set by the PubSub supervisor:
+  Besides the given options, the PubSub supervisor sets two keys in the options:
 
-    * `:name` - the adapter's own name, used to namespace its resources.
-    * `:pubsub` - the name of the PubSub server this adapter belongs to.
+    * `:name` - the distribution instance's name, used to namespace its resources.
+    * `:pubsub` - the name of the PubSub server it belongs to.
 
   """
   @callback child_spec(keyword()) :: Supervisor.child_spec()
@@ -26,7 +26,7 @@ defmodule Combo.PubSub.Adapter do
   except the current node itself.
   """
   @callback broadcast(
-              adapter_name(),
+              distribution_name(),
               topic :: Combo.PubSub.topic(),
               message :: Combo.PubSub.message()
             ) :: :ok | {:error, term()}
@@ -37,7 +37,7 @@ defmodule Combo.PubSub.Adapter do
   The specified node may be the current node.
   """
   @callback direct_broadcast(
-              adapter_name(),
+              distribution_name(),
               node_name :: Combo.PubSub.node_name(),
               topic :: Combo.PubSub.topic(),
               message :: Combo.PubSub.message()

@@ -2,7 +2,7 @@ defmodule Combo.PubSub.UnitTest do
   use ExUnit.Case, async: true
 
   alias Combo.PubSub
-  alias Combo.PubSub.Adapters.PG
+  alias Combo.PubSub.Distribution.PG
 
   describe "child_spec/1" do
     test "expects a name" do
@@ -32,9 +32,9 @@ defmodule Combo.PubSub.UnitTest do
       assert Supervisor.count_children(pubsub).active == 3
     end
 
-    test "an adapter module uses its default options" do
+    test "a distribution module uses its default options" do
       pubsub = name()
-      start_supervised!({PubSub, name: pubsub, adapter: PG})
+      start_supervised!({PubSub, name: pubsub, distribution: PG})
       assert PubSub.node_name(pubsub) == node()
     end
 

@@ -62,10 +62,10 @@ defmodule Combo.PubSub.Cluster do
   end
 
   defp start_pubsub(node, opts) do
-    adapter = {Combo.PubSub.Adapters.PG, Keyword.put_new(opts, :pool_size, 4)}
+    distribution = {Combo.PubSub.Distribution.PG, Keyword.put_new(opts, :pool_size, 4)}
 
     args = [
-      [{Combo.PubSub, name: Combo.PubSubTest, adapter: adapter}],
+      [{Combo.PubSub, name: Combo.PubSubTest, distribution: distribution}],
       [strategy: :one_for_one]
     ]
 
