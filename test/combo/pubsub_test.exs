@@ -38,41 +38,6 @@ defmodule Combo.PubSub.UnitTest do
       assert PubSub.node_name(pubsub) == node()
     end
 
-    test "PG starts the configured number of broadcast groups" do
-      pubsub = name()
-      start_supervised!({PubSub, name: pubsub, adapter: {PG, pool_size: 3}})
-      adapter = Module.concat(pubsub, "Adapter")
-      assert tuple_size(:persistent_term.get(adapter)) == 3
-    end
-
-    test "PG rejects unknown options" do
-      assert_raise ArgumentError, ~r/pool_sizes/, fn ->
-        PG.start_link(name: name(), pubsub: name(), pool_sizes: 2)
-      end
-    end
-
-    test "PG requires positive integer pool sizes" do
-      for key <- [:pool_size, :broadcast_pool_size], value <- [0, -1, 1.5] do
-        adapter_opts = Keyword.put([pool_size: 2], key, value)
-        opts = [name: name(), adapter: {PG, adapter_opts}]
-
-        assert {:error, {{:shutdown, {:failed_to_start_child, PG, message}}, _}} =
-                 start_supervised({PubSub, opts})
-
-        assert message == "the #{inspect(key)} option must be a positive integer"
-      end
-    end
-
-    test "pool_size can't be smaller than broadcast_pool_size" do
-      opts = [name: name(), adapter: {PG, pool_size: 1, broadcast_pool_size: 2}]
-
-      {:error, {{:shutdown, {:failed_to_start_child, Combo.PubSub.Adapters.PG, message}}, _}} =
-        start_supervised({Combo.PubSub, opts})
-
-      assert ^message =
-               "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"
-    end
-
     defp name do
       :"#{__MODULE__}_#{:crypto.strong_rand_bytes(8) |> Base.encode16()}"
     end

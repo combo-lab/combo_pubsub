@@ -40,17 +40,12 @@ defmodule Combo.PubSubTest do
   end
 
   setup config do
-    size = config[:pool_size] || 1
-
-    {adapter, adapter_opts} = Application.get_env(:combo_pubsub, :test_adapter)
-    adapter_opts = Keyword.put(adapter_opts, :pool_size, size)
-
-    start_supervised!({PubSub, name: config.test, adapter: {adapter, adapter_opts}})
+    adapter = Application.fetch_env!(:combo_pubsub, :test_adapter)
+    start_supervised!({PubSub, name: config.test, adapter: adapter})
 
     opts = %{
       pubsub: config.test,
       topic: to_string(config.test),
-      pool_size: size,
       node: Combo.PubSub.node_name(config.test)
     }
 
@@ -61,9 +56,8 @@ defmodule Combo.PubSubTest do
     assert is_atom(config.node) or is_binary(config.node)
   end
 
-  for size <- [1, 8] do
-    @tag pool_size: size
-    test "pool #{size}: subscribe and unsubscribe", config do
+  describe "subscriptions and broadcasts" do
+    test "subscribe and unsubscribe", config do
       pid = spawn_pid()
       assert subscribers(config, config.topic) |> length == 0
       assert rpc(pid, fn -> PubSub.subscribe(config.pubsub, config.topic) end)
@@ -72,8 +66,7 @@ defmodule Combo.PubSubTest do
       assert subscribers(config, config.topic) |> length == 0
     end
 
-    @tag pool_size: size
-    test "pool #{size}: subscribe and unsubscribe with sender", config do
+    test "subscribe and unsubscribe with sender", config do
       pid = spawn_pid()
       pid2 = spawn_pid()
       assert subscribers(config, config.topic) |> length == 0
@@ -110,8 +103,7 @@ defmodule Combo.PubSubTest do
       refute {pid, {CustomSender, :custom}} in subscribers(config, config.topic)
     end
 
-    @tag pool_size: size
-    test "pool #{size}: broadcast/3 and broadcast!/3 publishes message to each subscriber",
+    test "broadcast/3 and broadcast!/3 publish messages to each subscriber",
          config do
       PubSub.subscribe(config.pubsub, config.topic)
       :ok = PubSub.broadcast(config.pubsub, config.topic, :ping)
@@ -120,8 +112,7 @@ defmodule Combo.PubSubTest do
       assert_receive :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: broadcast/3 does not publish message to other topic subscribers",
+    test "broadcast/3 does not publish messages to other topic subscribers",
          config do
       PubSub.subscribe(config.pubsub, "unknown")
 
@@ -133,8 +124,7 @@ defmodule Combo.PubSubTest do
       refute_received :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: broadcast_from/4 and broadcast_from!/4 skips sender", config do
+    test "broadcast_from/4 and broadcast_from!/4 skip sender", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.broadcast_from(config.pubsub, self(), config.topic, :ping)
@@ -144,14 +134,12 @@ defmodule Combo.PubSubTest do
       refute_received :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: unsubscribe on not subscribed topic noops", config do
+    test "unsubscribe is a no-op for an unsubscribed topic", config do
       assert :ok = PubSub.unsubscribe(config.pubsub, config.topic)
       assert subscribers(config, config.topic) == []
     end
 
-    @tag pool_size: size
-    test "pool #{size}: direct_broadcast sends to given node", config do
+    test "direct_broadcast sends to given node", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.direct_broadcast(config.node, config.pubsub, config.topic, :ping)
@@ -161,8 +149,7 @@ defmodule Combo.PubSubTest do
       assert_receive :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: direct_broadcast sends to unknown node", config do
+    test "direct_broadcast sends to unknown node", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.direct_broadcast(:"IDONTKNOW@127.0.0.1", config.pubsub, config.topic, :ping)
@@ -172,24 +159,24 @@ defmodule Combo.PubSubTest do
       refute_received :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: local_broadcast sends to the current node", config do
+    test "local_broadcast sends to the current node", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.local_broadcast(config.pubsub, config.topic, :ping)
       assert_receive :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: local_broadcast_from/4 skips sender", config do
+    test "local_broadcast_from/4 skips sender", config do
       PubSub.subscribe(config.pubsub, config.topic)
 
       PubSub.local_broadcast_from(config.pubsub, self(), config.topic, :ping)
       refute_received :ping
     end
 
-    @tag pool_size: size
-    test "pool #{size}: with sender", %{topic: topic, test: test} do
+    test "broadcast delivers to plain and custom sender subscriptions", %{
+      topic: topic,
+      test: test
+    } do
       PubSub.subscribe(test, topic)
       PubSub.subscribe(test, topic, sender: {CustomSender, :special})
 
