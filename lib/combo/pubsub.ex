@@ -34,6 +34,7 @@ defmodule Combo.PubSub do
   distribution module, see `Combo.PubSub.Distribution`.
   """
 
+  alias Combo.PubSub.Dispatcher
   alias Combo.PubSub.Distribution
 
   @type t :: atom()
@@ -198,7 +199,7 @@ defmodule Combo.PubSub do
   def broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
     with :ok <- Distribution.broadcast(pubsub, topic, message) do
-      dispatch(pubsub, :none, topic, message)
+      Dispatcher.dispatch(pubsub, :none, topic, message)
     end
   end
 
@@ -220,7 +221,7 @@ defmodule Combo.PubSub do
   def broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
     with :ok <- Distribution.broadcast(pubsub, topic, message) do
-      dispatch(pubsub, from, topic, message)
+      Dispatcher.dispatch(pubsub, from, topic, message)
     end
   end
 
@@ -237,7 +238,7 @@ defmodule Combo.PubSub do
   @spec local_broadcast(t, topic, message) :: :ok
   def local_broadcast(pubsub, topic, message)
       when is_atom(pubsub) and is_binary(topic) do
-    dispatch(pubsub, :none, topic, message)
+    Dispatcher.dispatch(pubsub, :none, topic, message)
   end
 
   @doc """
@@ -256,7 +257,7 @@ defmodule Combo.PubSub do
   @spec local_broadcast_from(t, pid, topic, message) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)
       when is_atom(pubsub) and is_pid(from) and is_binary(topic) do
-    dispatch(pubsub, from, topic, message)
+    Dispatcher.dispatch(pubsub, from, topic, message)
   end
 
   @doc """
@@ -316,9 +317,4 @@ defmodule Combo.PubSub do
   """
   @spec node_name(t) :: node_name
   defdelegate node_name(pubsub), to: Distribution
-
-  defp dispatch(pubsub, from, topic, message) do
-    Registry.dispatch(pubsub, topic, {Combo.PubSub.Dispatcher, :dispatch, [from, message]})
-    :ok
-  end
 end

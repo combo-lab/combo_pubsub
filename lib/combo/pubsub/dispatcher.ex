@@ -1,7 +1,12 @@
 defmodule Combo.PubSub.Dispatcher do
   @moduledoc false
 
-  def dispatch(entries, :none, message) do
+  def dispatch(pubsub, from, topic, message) do
+    Registry.dispatch(pubsub, topic, {__MODULE__, :dispatch_entries, [from, message]})
+    :ok
+  end
+
+  def dispatch_entries(entries, :none, message) do
     states =
       for {pid, metadata} <- entries, reduce: %{} do
         acc ->
@@ -11,7 +16,7 @@ defmodule Combo.PubSub.Dispatcher do
     Enum.each(states, &finalize_sender/1)
   end
 
-  def dispatch(entries, from, message) do
+  def dispatch_entries(entries, from, message) do
     states =
       for {pid, metadata} <- entries, pid != from, reduce: %{} do
         acc ->

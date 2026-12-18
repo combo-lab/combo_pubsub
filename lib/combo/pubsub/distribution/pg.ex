@@ -352,7 +352,7 @@ defmodule Combo.PubSub.Distribution.PG.Worker do
 
   @impl true
   def handle_info({:forward_to_local, topic, message}, pubsub) do
-    Registry.dispatch(pubsub, topic, {Dispatcher, :dispatch, [:none, message]})
+    Dispatcher.dispatch(pubsub, :none, topic, message)
     {:noreply, pubsub}
   end
 
