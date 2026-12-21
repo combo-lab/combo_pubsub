@@ -27,7 +27,6 @@ defmodule Combo.PubSub.Mixfile do
 
   def application do
     [
-      mod: {Combo.PubSub.Application, []},
       extra_applications: [:logger, :crypto]
     ]
   end

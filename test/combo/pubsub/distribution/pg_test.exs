@@ -46,4 +46,43 @@ defmodule Combo.PubSub.Distribution.PGTest do
     assert message ==
              "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"
   end
+
+  test "restarts workers so they rejoin after the instance PG scope crashes", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
+
+    distribution_name = Module.concat(pubsub, "Distribution")
+    group = distribution_name |> :persistent_term.get() |> elem(0)
+    worker_name = Module.concat(group, "Worker")
+    scope = Process.whereis(distribution_name)
+    worker = Process.whereis(worker_name)
+
+    scope_ref = Process.monitor(scope)
+    worker_ref = Process.monitor(worker)
+    Process.exit(scope, :kill)
+
+    assert_receive {:DOWN, ^scope_ref, :process, ^scope, :killed}
+    assert_receive {:DOWN, ^worker_ref, :process, ^worker, :shutdown}
+
+    assert_eventually(fn ->
+      new_scope = Process.whereis(distribution_name)
+      new_worker = Process.whereis(worker_name)
+
+      is_pid(new_scope) and new_scope != scope and
+        is_pid(new_worker) and new_worker != worker and
+        new_worker in :pg.get_members(distribution_name, group)
+    end)
+  end
+
+  defp assert_eventually(fun, attempts \\ 100)
+
+  defp assert_eventually(fun, attempts) when attempts > 0 do
+    if fun.() do
+      :ok
+    else
+      Process.sleep(10)
+      assert_eventually(fun, attempts - 1)
+    end
+  end
+
+  defp assert_eventually(_fun, 0), do: flunk("condition did not become true")
 end

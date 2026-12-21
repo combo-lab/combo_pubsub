@@ -220,7 +220,7 @@ defmodule Combo.PubSub.Distribution.PG do
 
   @behaviour Combo.PubSub.Distribution
   use Supervisor
-  alias __MODULE__.Worker
+  alias __MODULE__.{Scope, Worker}
 
   @type option :: {:pool_size, pos_integer()} | {:broadcast_pool_size, pos_integer()}
 
@@ -232,7 +232,7 @@ defmodule Combo.PubSub.Distribution.PG do
   @impl true
   def broadcast(distribution_name, topic, message) do
     broadcast_group = select_broadcast_group(distribution_name)
-    pids = members(broadcast_group)
+    pids = Scope.members(distribution_name, broadcast_group)
     message = forward_to_local(topic, message)
 
     for pid <- pids, node(pid) != node() do
@@ -292,13 +292,17 @@ defmodule Combo.PubSub.Distribution.PG do
 
     persistent_broadcast_groups(distribution_name, broadcast_groups)
 
-    children =
+    scope_child = {Scope, distribution_name}
+
+    worker_children =
       for group <- listener_groups do
         worker = build_worker_name(group)
-        Supervisor.child_spec({Worker, {pubsub, group, worker}}, id: worker)
+        Supervisor.child_spec({Worker, {pubsub, distribution_name, group, worker}}, id: worker)
       end
 
-    Supervisor.init(children, strategy: :one_for_one)
+    children = [scope_child | worker_children]
+
+    Supervisor.init(children, strategy: :rest_for_one)
   end
 
   defp build_group_names(distribution_name, pool_size) do
@@ -321,32 +325,23 @@ defmodule Combo.PubSub.Distribution.PG do
     index = :erlang.phash2(self(), tuple_size(broadcast_groups_tuple))
     elem(broadcast_groups_tuple, index)
   end
-
-  @doc false
-  def join_group(group) do
-    :pg.join(Combo.PubSub, group, self())
-  end
-
-  defp members(group) do
-    :pg.get_members(Combo.PubSub, group)
-  end
 end
 
 defmodule Combo.PubSub.Distribution.PG.Worker do
   @moduledoc false
   use GenServer
 
-  alias Combo.PubSub.Distribution.PG
   alias Combo.PubSub.Dispatcher
+  alias Combo.PubSub.Distribution.PG.Scope
 
   @doc false
-  def start_link({pubsub, group, worker}) do
-    GenServer.start_link(__MODULE__, {pubsub, group}, name: worker)
+  def start_link({pubsub, scope, group, worker}) do
+    GenServer.start_link(__MODULE__, {pubsub, scope, group}, name: worker)
   end
 
   @impl true
-  def init({pubsub, group}) do
-    :ok = PG.join_group(group)
+  def init({pubsub, scope, group}) do
+    :ok = Scope.join(scope, group)
     {:ok, pubsub}
   end
 

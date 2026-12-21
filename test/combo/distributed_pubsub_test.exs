@@ -29,6 +29,26 @@ defmodule Combo.PubSub.DistributedTest do
     assert_receive {@node2, :ping}
   end
 
+  test "broadcast recovers after a remote PubSub PG scope crashes", config do
+    spy_on_pubsub(@node1, config.pubsub, self(), config.topic)
+
+    distribution_name = Module.concat(config.pubsub, "Distribution")
+    group = Module.concat(distribution_name, "Group1")
+    scope = :rpc.block_call(@node1, Process, :whereis, [distribution_name])
+
+    true = :rpc.block_call(@node1, Process, :exit, [scope, :kill])
+
+    assert_eventually(fn ->
+      new_scope = :rpc.block_call(@node1, Process, :whereis, [distribution_name])
+
+      is_pid(new_scope) and new_scope != scope and
+        Enum.any?(:pg.get_members(distribution_name, group), &(node(&1) == @node1))
+    end)
+
+    :ok = PubSub.broadcast(config.pubsub, config.topic, :ping)
+    assert_receive {@node1, :ping}
+  end
+
   test "local_broadcast targets only the current node", config do
     PubSub.subscribe(config.pubsub, config.topic)
     spy_on_pubsub(@node1, config.pubsub, self(), config.topic)
@@ -141,4 +161,17 @@ defmodule Combo.PubSub.DistributedTest do
     assert_receive {@node3, :ping}
     assert_receive {@node4, :ping}
   end
+
+  defp assert_eventually(fun, attempts \\ 100)
+
+  defp assert_eventually(fun, attempts) when attempts > 0 do
+    if fun.() do
+      :ok
+    else
+      Process.sleep(10)
+      assert_eventually(fun, attempts - 1)
+    end
+  end
+
+  defp assert_eventually(_fun, 0), do: flunk("condition did not become true")
 end
