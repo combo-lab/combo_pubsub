@@ -245,9 +245,14 @@ defmodule Combo.PubSub.Distribution.PG do
   @impl true
   def direct_broadcast(distribution_name, node, topic, message) do
     broadcast_group = select_broadcast_group(distribution_name)
-    worker = build_worker_name(broadcast_group)
+    pids = Scope.members(distribution_name, broadcast_group)
     message = forward_to_local(topic, message)
-    send({worker, node}, message)
+
+    case Enum.find(pids, &(node(&1) == node)) do
+      nil -> :ok
+      pid -> send(pid, message)
+    end
+
     :ok
   end
 
