@@ -220,7 +220,8 @@ defmodule Combo.PubSub.Distribution.PG do
 
   @behaviour Combo.PubSub.Distribution
   use Supervisor
-  alias __MODULE__.{Scope, Worker}
+  alias __MODULE__.Scope
+  alias __MODULE__.WorkerSupervisor
 
   @type option :: {:pool_size, pos_integer()} | {:broadcast_pool_size, pos_integer()}
 
@@ -294,14 +295,10 @@ defmodule Combo.PubSub.Distribution.PG do
   def init({pubsub, distribution_name, pool_size, broadcast_pool_size}) do
     :persistent_term.put(distribution_name, broadcast_pool_size)
 
-    scope_child = {Scope, distribution_name}
-
-    worker_children =
-      for group <- 1..pool_size do
-        Supervisor.child_spec({Worker, {pubsub, distribution_name, group}}, id: {:worker, group})
-      end
-
-    children = [scope_child | worker_children]
+    children = [
+      {Scope, distribution_name},
+      {WorkerSupervisor, {pubsub, distribution_name, pool_size}}
+    ]
 
     Supervisor.init(children, strategy: :rest_for_one)
   end
@@ -309,6 +306,27 @@ defmodule Combo.PubSub.Distribution.PG do
   defp select_broadcast_group(distribution_name) do
     broadcast_pool_size = :persistent_term.get(distribution_name)
     :erlang.phash2(self(), broadcast_pool_size) + 1
+  end
+end
+
+defmodule Combo.PubSub.Distribution.PG.WorkerSupervisor do
+  @moduledoc false
+  use Supervisor
+
+  alias Combo.PubSub.Distribution.PG.Worker
+
+  def start_link(args) do
+    Supervisor.start_link(__MODULE__, args)
+  end
+
+  @impl true
+  def init({pubsub, scope, pool_size}) do
+    children =
+      for group <- 1..pool_size do
+        Supervisor.child_spec({Worker, {pubsub, scope, group}}, id: {:worker, group})
+      end
+
+    Supervisor.init(children, strategy: :one_for_one)
   end
 end
 

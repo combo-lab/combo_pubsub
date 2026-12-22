@@ -11,7 +11,12 @@ defmodule Combo.PubSub.Distribution.PGTest do
       size = unquote(size)
       start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: size}})
       distribution_name = Module.concat(pubsub, "Distribution")
-      children = Supervisor.which_children(Module.concat(distribution_name, "Supervisor"))
+      supervisor = Module.concat(distribution_name, "Supervisor")
+
+      {PG.WorkerSupervisor, pool, :supervisor, _} =
+        List.keyfind(Supervisor.which_children(supervisor), PG.WorkerSupervisor, 0)
+
+      children = Supervisor.which_children(pool)
 
       for group <- 1..size do
         assert [pid] = PG.Scope.members(distribution_name, group)
@@ -78,26 +83,42 @@ defmodule Combo.PubSub.Distribution.PGTest do
              "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"
   end
 
+  test "a failed worker rejoins without restarting its scope or siblings", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
+    scope = Module.concat(pubsub, "Distribution")
+    scope_pid = Process.whereis(scope)
+    [worker] = PG.Scope.members(scope, 1)
+    [sibling] = PG.Scope.members(scope, 2)
+
+    Process.exit(worker, :kill)
+
+    assert_eventually(fn ->
+      match?([pid] when pid != worker, PG.Scope.members(scope, 1))
+    end)
+
+    assert Process.whereis(scope) == scope_pid
+    assert PG.Scope.members(scope, 2) == [sibling]
+    assert Process.alive?(sibling)
+  end
+
   test "restarts workers so they rejoin after the instance PG scope crashes", %{test: pubsub} do
     start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
 
     distribution_name = Module.concat(pubsub, "Distribution")
     scope = Process.whereis(distribution_name)
-    [worker] = PG.Scope.members(distribution_name, 1)
-
+    workers = for group <- 1..2, do: {group, PG.Scope.members(distribution_name, group)}
     scope_ref = Process.monitor(scope)
-    worker_ref = Process.monitor(worker)
     Process.exit(scope, :kill)
 
     assert_receive {:DOWN, ^scope_ref, :process, ^scope, :killed}
-    assert_receive {:DOWN, ^worker_ref, :process, ^worker, :shutdown}
 
     assert_eventually(fn ->
       new_scope = Process.whereis(distribution_name)
 
       is_pid(new_scope) and new_scope != scope and
-        Enum.all?(1..2, fn group ->
-          match?([pid] when pid != worker, PG.Scope.members(distribution_name, group))
+        Enum.all?(workers, fn {group, [worker]} ->
+          not Process.alive?(worker) and
+            match?([pid] when pid != worker, PG.Scope.members(distribution_name, group))
         end)
     end)
   end
