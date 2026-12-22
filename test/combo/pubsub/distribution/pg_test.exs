@@ -11,12 +11,43 @@ defmodule Combo.PubSub.Distribution.PGTest do
       size = unquote(size)
       start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: size}})
       distribution_name = Module.concat(pubsub, "Distribution")
-      assert tuple_size(:persistent_term.get(distribution_name)) == size
+      children = Supervisor.which_children(Module.concat(distribution_name, "Supervisor"))
+
+      for group <- 1..size do
+        assert [pid] = PG.Scope.members(distribution_name, group)
+        assert {{:worker, group}, pid, :worker, [PG.Worker]} in children
+        assert Process.info(pid, :registered_name) == {:registered_name, []}
+      end
 
       :ok = PubSub.subscribe(pubsub, "topic")
       :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :ping)
       assert_receive :ping
     end
+  end
+
+  test "direct broadcasts use only the configured broadcast groups", %{test: pubsub} do
+    start_supervised!(
+      {PubSub, name: pubsub, distribution: {PG, pool_size: 4, broadcast_pool_size: 1}}
+    )
+
+    distribution_name = Module.concat(pubsub, "Distribution")
+
+    for group <- 2..4 do
+      [pid] = PG.Scope.members(distribution_name, group)
+      :ok = :pg.leave(distribution_name, group, pid)
+    end
+
+    :ok = PubSub.subscribe(pubsub, "topic")
+    :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :ping)
+    assert_receive :ping
+  end
+
+  test "direct broadcasts remain best-effort when the target is not a PG member", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub, distribution: PG})
+
+    :ok = PubSub.subscribe(pubsub, "topic")
+    :ok = PubSub.direct_broadcast(pubsub, :"missing@127.0.0.1", "topic", :ping)
+    refute_receive :ping
   end
 
   test "rejects unknown options" do
@@ -51,10 +82,8 @@ defmodule Combo.PubSub.Distribution.PGTest do
     start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
 
     distribution_name = Module.concat(pubsub, "Distribution")
-    group = distribution_name |> :persistent_term.get() |> elem(0)
-    worker_name = Module.concat(group, "Worker")
     scope = Process.whereis(distribution_name)
-    worker = Process.whereis(worker_name)
+    [worker] = PG.Scope.members(distribution_name, 1)
 
     scope_ref = Process.monitor(scope)
     worker_ref = Process.monitor(worker)
@@ -65,11 +94,11 @@ defmodule Combo.PubSub.Distribution.PGTest do
 
     assert_eventually(fn ->
       new_scope = Process.whereis(distribution_name)
-      new_worker = Process.whereis(worker_name)
 
       is_pid(new_scope) and new_scope != scope and
-        is_pid(new_worker) and new_worker != worker and
-        new_worker in :pg.get_members(distribution_name, group)
+        Enum.all?(1..2, fn group ->
+          match?([pid] when pid != worker, PG.Scope.members(distribution_name, group))
+        end)
     end)
   end
 

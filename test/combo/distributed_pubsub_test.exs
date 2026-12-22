@@ -33,7 +33,15 @@ defmodule Combo.PubSub.DistributedTest do
     spy_on_pubsub(@node1, config.pubsub, self(), config.topic)
 
     distribution_name = Module.concat(config.pubsub, "Distribution")
-    group = Module.concat(distribution_name, "Group1")
+    groups = :pg.which_local_groups(distribution_name)
+    assert groups != []
+
+    old_workers =
+      for group <- groups do
+        [worker] = :rpc.call(@node1, :pg, :get_local_members, [distribution_name, group])
+        worker
+      end
+
     scope = :rpc.block_call(@node1, Process, :whereis, [distribution_name])
 
     true = :rpc.block_call(@node1, Process, :exit, [scope, :kill])
@@ -42,7 +50,11 @@ defmodule Combo.PubSub.DistributedTest do
       new_scope = :rpc.block_call(@node1, Process, :whereis, [distribution_name])
 
       is_pid(new_scope) and new_scope != scope and
-        Enum.any?(:pg.get_members(distribution_name, group), &(node(&1) == @node1))
+        Enum.all?(groups, fn group ->
+          Enum.any?(:pg.get_members(distribution_name, group), fn pid ->
+            node(pid) == @node1 and pid not in old_workers
+          end)
+        end)
     end)
 
     :ok = PubSub.broadcast(config.pubsub, config.topic, :ping)

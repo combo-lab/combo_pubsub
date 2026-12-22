@@ -292,17 +292,13 @@ defmodule Combo.PubSub.Distribution.PG do
 
   @impl true
   def init({pubsub, distribution_name, pool_size, broadcast_pool_size}) do
-    listener_groups = build_group_names(distribution_name, pool_size)
-    broadcast_groups = build_group_names(distribution_name, broadcast_pool_size)
-
-    persistent_broadcast_groups(distribution_name, broadcast_groups)
+    :persistent_term.put(distribution_name, broadcast_pool_size)
 
     scope_child = {Scope, distribution_name}
 
     worker_children =
-      for group <- listener_groups do
-        worker = build_worker_name(group)
-        Supervisor.child_spec({Worker, {pubsub, distribution_name, group, worker}}, id: worker)
+      for group <- 1..pool_size do
+        Supervisor.child_spec({Worker, {pubsub, distribution_name, group}}, id: {:worker, group})
       end
 
     children = [scope_child | worker_children]
@@ -310,25 +306,9 @@ defmodule Combo.PubSub.Distribution.PG do
     Supervisor.init(children, strategy: :rest_for_one)
   end
 
-  defp build_group_names(distribution_name, pool_size) do
-    for number <- 1..pool_size, do: build_group_name(distribution_name, number)
-  end
-
-  defp build_group_name(distribution_name, number),
-    do: Module.concat(distribution_name, "Group#{number}")
-
-  defp build_worker_name(group), do: Module.concat(group, "Worker")
-
-  defp persistent_broadcast_groups(distribution_name, broadcast_groups) do
-    # convert the list to a tuple for faster access
-    broadcast_groups_tuple = List.to_tuple(broadcast_groups)
-    :persistent_term.put(distribution_name, broadcast_groups_tuple)
-  end
-
   defp select_broadcast_group(distribution_name) do
-    broadcast_groups_tuple = :persistent_term.get(distribution_name)
-    index = :erlang.phash2(self(), tuple_size(broadcast_groups_tuple))
-    elem(broadcast_groups_tuple, index)
+    broadcast_pool_size = :persistent_term.get(distribution_name)
+    :erlang.phash2(self(), broadcast_pool_size) + 1
   end
 end
 
@@ -340,8 +320,8 @@ defmodule Combo.PubSub.Distribution.PG.Worker do
   alias Combo.PubSub.Distribution.PG.Scope
 
   @doc false
-  def start_link({pubsub, scope, group, worker}) do
-    GenServer.start_link(__MODULE__, {pubsub, scope, group}, name: worker)
+  def start_link(args) do
+    GenServer.start_link(__MODULE__, args)
   end
 
   @impl true
