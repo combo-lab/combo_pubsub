@@ -228,17 +228,20 @@ defmodule Combo.PubSub.Distribution.PG do
   ## Distribution callbacks
 
   @impl true
-  def ref(opts), do: scope_name(Keyword.fetch!(opts, :pubsub))
-
-  defp scope_name(pubsub), do: Module.concat(pubsub, "Distribution")
+  def ref(opts) do
+    pubsub = Keyword.fetch!(opts, :pubsub)
+    distribution_name = distribution_name(pubsub)
+    {_, broadcast_pool_size} = pool_sizes(opts)
+    {distribution_name, broadcast_pool_size}
+  end
 
   @impl true
   def node_name(_), do: node()
 
   @impl true
-  def broadcast(distribution_name, topic, message) do
-    broadcast_group = select_broadcast_group(distribution_name)
-    pids = Scope.members(distribution_name, broadcast_group)
+  def broadcast({distribution_name, broadcast_pool_size}, topic, message) do
+    group = select_broadcast_group(broadcast_pool_size)
+    pids = Scope.members(distribution_name, group)
     message = forward_to_local(topic, message)
 
     for pid <- pids, node(pid) != node() do
@@ -249,9 +252,9 @@ defmodule Combo.PubSub.Distribution.PG do
   end
 
   @impl true
-  def direct_broadcast(distribution_name, node, topic, message) do
-    broadcast_group = select_broadcast_group(distribution_name)
-    pids = Scope.members(distribution_name, broadcast_group)
+  def direct_broadcast({distribution_name, broadcast_pool_size}, node, topic, message) do
+    group = select_broadcast_group(broadcast_pool_size)
+    pids = Scope.members(distribution_name, group)
     message = forward_to_local(topic, message)
 
     case Enum.find(pids, &(node(&1) == node)) do
@@ -262,6 +265,10 @@ defmodule Combo.PubSub.Distribution.PG do
     :ok
   end
 
+  defp select_broadcast_group(broadcast_pool_size) do
+    :erlang.phash2(self(), broadcast_pool_size) + 1
+  end
+
   defp forward_to_local(topic, message) do
     {:forward_to_local, topic, message}
   end
@@ -270,11 +277,10 @@ defmodule Combo.PubSub.Distribution.PG do
 
   @doc false
   def start_link(opts) do
-    opts = Keyword.validate!(opts, [:pubsub, :broadcast_pool_size, pool_size: 1])
+    opts = Keyword.validate!(opts, [:pubsub, :pool_size, :broadcast_pool_size])
     pubsub = Keyword.fetch!(opts, :pubsub)
-    name = scope_name(pubsub)
-    pool_size = opts[:pool_size]
-    broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
+    distribution_name = distribution_name(pubsub)
+    {pool_size, broadcast_pool_size} = pool_sizes(opts)
 
     cond do
       not (is_integer(pool_size) and pool_size > 0) ->
@@ -290,16 +296,14 @@ defmodule Combo.PubSub.Distribution.PG do
       true ->
         Supervisor.start_link(
           __MODULE__,
-          {pubsub, name, pool_size, broadcast_pool_size},
-          name: Module.concat(name, "Supervisor")
+          {pubsub, distribution_name, pool_size},
+          name: Module.concat(distribution_name, "Supervisor")
         )
     end
   end
 
   @impl true
-  def init({pubsub, distribution_name, pool_size, broadcast_pool_size}) do
-    :persistent_term.put(distribution_name, broadcast_pool_size)
-
+  def init({pubsub, distribution_name, pool_size}) do
     children = [
       {Scope, distribution_name},
       {WorkerSupervisor, {pubsub, distribution_name, pool_size}}
@@ -308,9 +312,14 @@ defmodule Combo.PubSub.Distribution.PG do
     Supervisor.init(children, strategy: :rest_for_one)
   end
 
-  defp select_broadcast_group(distribution_name) do
-    broadcast_pool_size = :persistent_term.get(distribution_name)
-    :erlang.phash2(self(), broadcast_pool_size) + 1
+  defp distribution_name(pubsub) do
+    Module.concat(pubsub, "Distribution")
+  end
+
+  defp pool_sizes(opts) do
+    pool_size = Keyword.get(opts, :pool_size, 1)
+    broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
+    {pool_size, broadcast_pool_size}
   end
 end
 
@@ -325,10 +334,10 @@ defmodule Combo.PubSub.Distribution.PG.WorkerSupervisor do
   end
 
   @impl true
-  def init({pubsub, scope, pool_size}) do
+  def init({pubsub, distribution_name, pool_size}) do
     children =
       for group <- 1..pool_size do
-        Supervisor.child_spec({Worker, {pubsub, scope, group}}, id: {:worker, group})
+        Supervisor.child_spec({Worker, {pubsub, distribution_name, group}}, id: {:worker, group})
       end
 
     Supervisor.init(children, strategy: :one_for_one)
@@ -348,8 +357,8 @@ defmodule Combo.PubSub.Distribution.PG.Worker do
   end
 
   @impl true
-  def init({pubsub, scope, group}) do
-    :ok = Scope.join(scope, group)
+  def init({pubsub, distribution_name, group}) do
+    :ok = Scope.join(distribution_name, group)
     {:ok, pubsub}
   end
 

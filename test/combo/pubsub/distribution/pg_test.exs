@@ -4,6 +4,14 @@ defmodule Combo.PubSub.Distribution.PGTest do
   alias Combo.PubSub
   alias Combo.PubSub.Distribution.PG
 
+  test "ref/1 includes the distribution name and effective broadcast pool size", %{test: pubsub} do
+    distribution_name = Module.concat(pubsub, "Distribution")
+
+    assert PG.ref(pubsub: pubsub) == {distribution_name, 1}
+    assert PG.ref(pubsub: pubsub, pool_size: 4) == {distribution_name, 4}
+    assert PG.ref(pubsub: pubsub, pool_size: 4, broadcast_pool_size: 2) == {distribution_name, 2}
+  end
+
   for size <- [1, 8] do
     test "pool_size #{size} starts the configured groups and delivers direct broadcasts", %{
       test: pubsub
@@ -85,19 +93,19 @@ defmodule Combo.PubSub.Distribution.PGTest do
 
   test "a failed worker rejoins without restarting its scope or siblings", %{test: pubsub} do
     start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
-    scope = Module.concat(pubsub, "Distribution")
-    scope_pid = Process.whereis(scope)
-    [worker] = PG.Scope.members(scope, 1)
-    [sibling] = PG.Scope.members(scope, 2)
+    distribution_name = Module.concat(pubsub, "Distribution")
+    scope_pid = Process.whereis(distribution_name)
+    [worker] = PG.Scope.members(distribution_name, 1)
+    [sibling] = PG.Scope.members(distribution_name, 2)
 
     Process.exit(worker, :kill)
 
     assert_eventually(fn ->
-      match?([pid] when pid != worker, PG.Scope.members(scope, 1))
+      match?([pid] when pid != worker, PG.Scope.members(distribution_name, 1))
     end)
 
-    assert Process.whereis(scope) == scope_pid
-    assert PG.Scope.members(scope, 2) == [sibling]
+    assert Process.whereis(distribution_name) == scope_pid
+    assert PG.Scope.members(distribution_name, 2) == [sibling]
     assert Process.alive?(sibling)
   end
 
