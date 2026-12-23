@@ -221,6 +221,7 @@ defmodule Combo.PubSub.Distribution.PG do
   @behaviour Combo.PubSub.Distribution
   use Supervisor
   alias __MODULE__.Scope
+  alias __MODULE__.Worker
   alias __MODULE__.WorkerSupervisor
 
   @type option :: {:pool_size, pos_integer()} | {:broadcast_pool_size, pos_integer()}
@@ -242,10 +243,9 @@ defmodule Combo.PubSub.Distribution.PG do
   def broadcast({distribution_name, broadcast_pool_size}, topic, message) do
     group = select_broadcast_group(broadcast_pool_size)
     pids = Scope.members(distribution_name, group)
-    message = forward_to_local(topic, message)
 
     for pid <- pids, node(pid) != node() do
-      send(pid, message)
+      Worker.forward(pid, topic, message)
     end
 
     :ok
@@ -255,22 +255,15 @@ defmodule Combo.PubSub.Distribution.PG do
   def direct_broadcast({distribution_name, broadcast_pool_size}, node, topic, message) do
     group = select_broadcast_group(broadcast_pool_size)
     pids = Scope.members(distribution_name, group)
-    message = forward_to_local(topic, message)
 
     case Enum.find(pids, &(node(&1) == node)) do
       nil -> :ok
-      pid -> send(pid, message)
+      pid -> Worker.forward(pid, topic, message)
     end
-
-    :ok
   end
 
   defp select_broadcast_group(broadcast_pool_size) do
     :erlang.phash2(self(), broadcast_pool_size) + 1
-  end
-
-  defp forward_to_local(topic, message) do
-    {:forward_to_local, topic, message}
   end
 
   ## Supervisor callbacks
@@ -351,9 +344,13 @@ defmodule Combo.PubSub.Distribution.PG.Worker do
   alias Combo.PubSub.Dispatcher
   alias Combo.PubSub.Distribution.PG.Scope
 
-  @doc false
   def start_link(args) do
     GenServer.start_link(__MODULE__, args)
+  end
+
+  def forward(pid, topic, message) do
+    send(pid, {:forward, topic, message})
+    :ok
   end
 
   @impl true
@@ -363,7 +360,7 @@ defmodule Combo.PubSub.Distribution.PG.Worker do
   end
 
   @impl true
-  def handle_info({:forward_to_local, topic, message}, pubsub) do
+  def handle_info({:forward, topic, message}, pubsub) do
     Dispatcher.dispatch(pubsub, :none, topic, message)
     {:noreply, pubsub}
   end

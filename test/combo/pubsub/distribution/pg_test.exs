@@ -91,6 +91,78 @@ defmodule Combo.PubSub.Distribution.PGTest do
              "the :pool_size option must be greater than or equal to the :broadcast_pool_size option"
   end
 
+  defmodule ProbeDelivery do
+    @behaviour PubSub.Delivery
+
+    @impl true
+    def deliver(pid, _, message, state) do
+      send(pid, {:dispatch, self(), message})
+
+      case message do
+        :fail ->
+          raise "delivery failed"
+
+        :pause ->
+          receive do
+            :resume -> state
+          after
+            2_000 -> raise "delivery timed out"
+          end
+
+        :ping ->
+          state
+      end
+    end
+  end
+
+  test "local delivery exceptions propagate to the caller", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub})
+    :ok = PubSub.subscribe(pubsub, "topic", delivery: {ProbeDelivery, nil})
+
+    assert_raise RuntimeError, "delivery failed", fn ->
+      PubSub.local_broadcast(pubsub, "topic", :fail)
+    end
+
+    assert_received {:dispatch, caller, :fail}
+    assert caller == self()
+  end
+
+  test "a blocked delivery delays subsequent messages on the same worker", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub})
+    :ok = PubSub.subscribe(pubsub, "topic", delivery: {ProbeDelivery, nil})
+
+    :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :pause)
+    assert_receive {:dispatch, worker, :pause}
+    :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :ping)
+    refute_receive {:dispatch, _, :ping}
+
+    send(worker, :resume)
+    assert_receive {:dispatch, ^worker, :ping}
+  end
+
+  @tag capture_log: true
+  test "a delivery exception crashes the PG worker but not the sender", %{test: pubsub} do
+    start_supervised!({PubSub, name: pubsub})
+    :ok = PubSub.subscribe(pubsub, "topic", delivery: {ProbeDelivery, nil})
+    distribution_name = Module.concat(pubsub, "Distribution")
+    [worker] = PG.Scope.members(distribution_name, 1)
+    ref = Process.monitor(worker)
+
+    :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :fail)
+    assert_receive {:dispatch, ^worker, :fail}
+
+    assert_receive {:DOWN, ^ref, :process, ^worker,
+                    {%RuntimeError{message: "delivery failed"}, _}}
+
+    assert_eventually(fn ->
+      match?([pid] when pid != worker, PG.Scope.members(distribution_name, 1))
+    end)
+
+    :ok = PubSub.direct_broadcast(pubsub, node(), "topic", :ping)
+    assert_receive {:dispatch, replacement, :ping}
+    assert replacement != worker
+  end
+
   test "a failed worker rejoins without restarting its scope or siblings", %{test: pubsub} do
     start_supervised!({PubSub, name: pubsub, distribution: {PG, pool_size: 2}})
     distribution_name = Module.concat(pubsub, "Distribution")

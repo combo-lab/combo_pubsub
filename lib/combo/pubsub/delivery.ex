@@ -23,6 +23,23 @@ defmodule Combo.PubSub.Delivery do
 
       iex> Combo.PubSub.subscribe(MyApp.PubSub, "topic", delivery: {MyDelivery, {:custom, "topic"}})
 
+  ## Execution and failures
+
+  `c:deliver/4` and `c:finalize/1` run synchronously in the process dispatching
+  the message. Keep both callbacks fast and non-blocking. Leave business logic
+  to the subscriber.
+
+  For local broadcasts and the local part of a cluster broadcast, callbacks run
+  in the caller. Exceptions propagate to the caller and interrupt dispatch.
+  Some subscribers may already have received the message, and `c:finalize/1`
+  is not guaranteed to run if delivery fails.
+
+  With `Combo.PubSub.Distribution.PG`, incoming remote broadcasts and direct
+  broadcasts (even to the current node) run callbacks in a PG worker. A slow
+  callback delays subsequent messages on that worker. An unhandled exception
+  crashes the worker, not the sender. The supervisor restarts the worker, but
+  messages queued in its mailbox are lost.
+
   ## State and caching
 
   The state is an accumulator that can cache data across deliveries to different
