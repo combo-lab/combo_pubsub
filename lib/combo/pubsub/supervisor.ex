@@ -19,9 +19,8 @@ defmodule Combo.PubSub.Supervisor do
     pubsub = opts[:name]
 
     {distribution_module, distribution_opts} = normalize_distribution(opts[:distribution])
-    distribution_name = Module.concat(pubsub, "Distribution")
-    distribution_ref = {:distribution, distribution_module, distribution_name}
-    distribution_opts = Keyword.merge(distribution_opts, name: distribution_name, pubsub: pubsub)
+    distribution_opts = Keyword.put(distribution_opts, :pubsub, pubsub)
+    distribution_ref = {distribution_module, distribution_module.ref(distribution_opts)}
 
     registry_opts = registry_options(pubsub, distribution_ref, opts[:registry])
 

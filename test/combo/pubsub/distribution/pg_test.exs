@@ -57,7 +57,7 @@ defmodule Combo.PubSub.Distribution.PGTest do
 
   test "rejects unknown options" do
     assert_raise ArgumentError, ~r/pool_sizes/, fn ->
-      PG.start_link(name: __MODULE__, pubsub: PubSub, pool_sizes: 2)
+      PG.start_link(pubsub: PubSub, pool_sizes: 2)
     end
   end
 

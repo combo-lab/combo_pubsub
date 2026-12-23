@@ -228,6 +228,11 @@ defmodule Combo.PubSub.Distribution.PG do
   ## Distribution callbacks
 
   @impl true
+  def ref(opts), do: scope_name(Keyword.fetch!(opts, :pubsub))
+
+  defp scope_name(pubsub), do: Module.concat(pubsub, "Distribution")
+
+  @impl true
   def node_name(_), do: node()
 
   @impl true
@@ -265,9 +270,9 @@ defmodule Combo.PubSub.Distribution.PG do
 
   @doc false
   def start_link(opts) do
-    opts = Keyword.validate!(opts, [:name, :pubsub, :broadcast_pool_size, pool_size: 1])
-    name = Keyword.fetch!(opts, :name)
+    opts = Keyword.validate!(opts, [:pubsub, :broadcast_pool_size, pool_size: 1])
     pubsub = Keyword.fetch!(opts, :pubsub)
+    name = scope_name(pubsub)
     pool_size = opts[:pool_size]
     broadcast_pool_size = Keyword.get(opts, :broadcast_pool_size, pool_size)
 

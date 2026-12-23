@@ -7,8 +7,18 @@ defmodule Combo.PubSub.DistributionTest do
     @behaviour Combo.PubSub.Distribution
 
     @impl true
+    def ref(opts) do
+      name =
+        Keyword.get_lazy(opts, :name, fn ->
+          Module.concat(Keyword.fetch!(opts, :pubsub), "Agent")
+        end)
+
+      {:agent, name}
+    end
+
+    @impl true
     def child_spec(opts) do
-      name = Keyword.fetch!(opts, :name)
+      {:agent, name} = ref(opts)
       owner = Keyword.fetch!(opts, :test_owner)
       result = Keyword.get(opts, :test_result, :ok)
       send(owner, {:distribution_opts, opts})
@@ -20,16 +30,16 @@ defmodule Combo.PubSub.DistributionTest do
     end
 
     @impl true
-    def node_name(_distribution_name), do: node()
+    def node_name({:agent, name}), do: name
 
     @impl true
-    def broadcast(distribution_name, topic, message) do
-      report(distribution_name, {:broadcast, distribution_name, topic, message})
+    def broadcast({:agent, name}, topic, message) do
+      report(name, {:broadcast, name, topic, message})
     end
 
     @impl true
-    def direct_broadcast(distribution_name, node_name, topic, message) do
-      report(distribution_name, {:direct_broadcast, distribution_name, node_name, topic, message})
+    def direct_broadcast({:agent, name}, node_name, topic, message) do
+      report(name, {:direct_broadcast, name, node_name, topic, message})
     end
 
     defp report(distribution_name, event) do
@@ -47,13 +57,12 @@ defmodule Combo.PubSub.DistributionTest do
        name: name, distribution: {TestDistribution, test_owner: self(), test_result: result}}
     )
 
-    {name, Module.concat(name, "Distribution")}
+    {name, Module.concat(name, "Agent")}
   end
 
-  test "the distribution module receives its own options and the supervisor-provided names" do
+  test "the supervisor injects only the pubsub name" do
     pubsub = :distribution_options_test
     owner = self()
-    distribution_name = Module.concat(pubsub, "Distribution")
 
     start_supervised!(
       {PubSub,
@@ -65,14 +74,27 @@ defmodule Combo.PubSub.DistributionTest do
     assert_receive {:distribution_opts, opts}
 
     assert Map.new(opts) == %{
-             name: distribution_name,
              pubsub: pubsub,
              test_owner: owner,
              test_result: :ok
            }
   end
 
-  test "broadcast/3 passes the distribution name, topic and message and delivers locally" do
+  test "a distribution can use its own name in its runtime reference" do
+    pubsub = :custom_ref_test
+    name = :custom_distribution_agent
+    opts = [name: name, pubsub: :ignored, test_owner: self()]
+    start_supervised!({PubSub, name: pubsub, distribution: {TestDistribution, opts}})
+
+    assert_receive {:distribution_opts, received}
+    assert received[:pubsub] == pubsub
+    assert received[:name] == name
+    assert PubSub.node_name(pubsub) == name
+    assert :ok = PubSub.broadcast(pubsub, "topic", :ping)
+    assert_receive {:broadcast, ^name, "topic", :ping}
+  end
+
+  test "broadcast/3 passes the distribution reference, topic and message and delivers locally" do
     {pubsub, distribution_name} = start_pubsub!()
     PubSub.subscribe(pubsub, "topic")
 
