@@ -83,7 +83,7 @@ defmodule Combo.PubSub do
   @typedoc "A distribution module, optionally paired with its startup options."
   @type distribution :: module() | {module(), keyword()}
 
-  @typedoc "A PubSub server startup option. See the module documentation for defaults."
+  @typedoc "The startup options of a PubSub server. See the module documentation for details."
   @type option ::
           {:name, t()} | {:registry, [registry_option()]} | {:distribution, distribution()}
 
@@ -106,21 +106,20 @@ defmodule Combo.PubSub do
   @doc """
   Subscribes the calling process to `topic` on `pubsub`.
 
-  ## Duplicate Subscriptions
+  By default, messages go directly to the caller's mailbox. Each call creates
+  a separate subscription, so subscribing twice to the same topic can result
+  in duplicate messages.
 
-  Callers should only subscribe to a given topic a single time. Duplicate
-  subscriptions for a Pid/topic pair are allowed and will cause duplicate
-  events to be sent. However, when using `Combo.PubSub.unsubscribe/2`, all
-  duplicate subscriptions will be dropped.
+  Use `unsubscribe/2` to remove all of the caller's subscriptions to `topic`
+  or `unsubscribe/3` to remove only those matching a delivery pattern.
 
   ## Options
 
-    * `:delivery` - specifies a custom delivery module and metadata for this
-      subscription. See `Combo.PubSub.Delivery` for more information.
-      When omitted, messages are sent directly to the subscriber's mailbox.
-      When provided, the value must be a `{module, metadata}` tuple with an atom
-      as the module; otherwise, `ArgumentError` is raised.
+    * `:delivery` - a `{module, metadata}` tuple that customizes how messages
+      are delivered to this subscription. See `Combo.PubSub.Delivery`.
 
+  Raises `ArgumentError` if `:delivery` is not a two-element tuple with an
+  atom as its first element.
   """
   @spec subscribe(t(), topic(), keyword()) :: :ok | {:error, term()}
   def subscribe(pubsub, topic, opts \\ [])
@@ -145,9 +144,10 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Removes all of the caller's subscriptions for the topic on the pubsub server.
+  Removes all of the caller's subscriptions to `topic` on `pubsub`.
 
-  To remove only subscriptions matching a delivery pattern, use `unsubscribe/3`.
+  This includes subscriptions with custom delivery. To remove only those
+  matching a delivery pattern, use `unsubscribe/3`.
   """
   @spec unsubscribe(t(), topic()) :: :ok
   def unsubscribe(pubsub, topic) when is_atom(pubsub) and is_binary(topic) do
@@ -155,35 +155,37 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Removes the caller's subscriptions for the topic that match the given delivery pattern.
+  Removes the caller's subscriptions to `topic` on `pubsub` that match a
+  delivery pattern.
 
-  Requires exactly one option, `delivery: {module, metadata}`, using the same
-  tuple format as `subscribe/3`. Removes all of the caller's subscriptions for
-  the topic whose delivery module and metadata match, preserving other subscriptions.
+  Subscriptions without custom delivery are unaffected. Returns `:ok` even
+  if no subscriptions match. To remove all of the caller's subscriptions to
+  `topic`, use `unsubscribe/2`.
 
-  Missing, duplicate, unknown, or malformed options raise `ArgumentError` without
-  removing any subscriptions. To remove all subscriptions for the topic, use
-  `unsubscribe/2` instead.
+  ## Options
 
-  Metadata is matched as an ETS match pattern, not only by equality.
-  The atom `:_` matches any value, including within a nested pattern.
-  For example, `{MyDelivery, :_}` matches any metadata for `MyDelivery`, while
-  `{MyDelivery, {:custom, :_}}` matches metadata such as `{:custom, :fast}`
-  and `{:custom, :slow}`. See `Registry.unregister_match/3` for details.
+    * `:delivery` (required) - a `{module, metadata}` pattern matching the
+      delivery options passed to `subscribe/3`.
 
-  Other processes' subscriptions, subscriptions to other topics, and plain
-  subscriptions without custom delivery are not removed. If no subscriptions match,
-  this function still returns `:ok`.
+  Pass exactly one `:delivery` option. Missing, duplicate, unknown, or
+  malformed options raise `ArgumentError` without removing any subscriptions.
+
+  The pattern follows ETS match rules. For example, `{MyDelivery, :_}` matches
+  any metadata for `MyDelivery`, while `{MyDelivery, {:custom, :_}}` matches
+  metadata such as `{:custom, :fast}` and `{:custom, :slow}`.
+  See `Registry.unregister_match/3` for details.
 
   ## Example
 
-      iex> PubSub.subscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :fast})
+  Remove the `:fast` subscription and keep the `:slow` subscription:
+
+      iex> alias Combo.PubSub
+      iex> PubSub.subscribe(:my_pubsub, "user:123", delivery: {MyDelivery, :fast})
       :ok
-      iex> PubSub.subscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :slow})
+      iex> PubSub.subscribe(:my_pubsub, "user:123", delivery: {MyDelivery, :slow})
       :ok
-      iex> PubSub.unsubscribe(:my_pubsub, "users:123", delivery: {MyDelivery, :fast})
+      iex> PubSub.unsubscribe(:my_pubsub, "user:123", delivery: {MyDelivery, :fast})
       :ok
-      # Only the :fast subscription is removed, :slow remains active
 
   """
   @spec unsubscribe(t(), topic(), keyword()) :: :ok
@@ -201,8 +203,9 @@ defmodule Combo.PubSub do
   @doc """
   Broadcasts `message` to subscribers of `topic` across the cluster.
 
-  If distribution returns `{:error, reason}`, the error is returned without
-  dispatching the message locally.
+  The configured distribution module forwards the message to other nodes
+  before the caller delivers it to local subscribers. If the module returns
+  `{:error, reason}`, this function returns the error and skips local delivery.
   """
   @spec broadcast(t(), topic(), message()) :: :ok | {:error, term()}
   def broadcast(pubsub, topic, message)
@@ -213,7 +216,8 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Like `broadcast/3`, but excludes the subscriber identified by `from`.
+  Like `broadcast/3`, but skips local subscriptions belonging to the process
+  identified by `from`.
   """
   @spec broadcast_from(t(), pid(), topic(), message()) :: :ok | {:error, term()}
   def broadcast_from(pubsub, from, topic, message)
@@ -233,7 +237,10 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Like `local_broadcast/3`, but excludes the subscriber identified by `from`.
+  Like `local_broadcast/3`, but skips subscriptions belonging to the process
+  identified by `from`.
+
+  It bypasses the configured distribution module.
   """
   @spec local_broadcast_from(t(), pid(), topic(), message()) :: :ok
   def local_broadcast_from(pubsub, from, topic, message)
@@ -242,9 +249,11 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Broadcasts `message` to subscribers of `topic` on the node identified by `node_name`.
+  Broadcasts `message` to subscribers of `topic` only on the node identified
+  by `node_name`.
 
-  For the current node, use `local_broadcast/3` to bypass the distribution module.
+  The configured distribution module handles delivery even when the target
+  is the current node. To bypass it, use `local_broadcast/3`.
   """
   @spec direct_broadcast(t(), node_name(), topic(), message()) :: :ok | {:error, term()}
   def direct_broadcast(pubsub, node_name, topic, message)
@@ -253,7 +262,8 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Raising version of `broadcast/3`.
+  Like `broadcast/3`, but raises `Combo.PubSub.BroadcastError` instead of
+  returning `{:error, reason}`.
   """
   @spec broadcast!(t(), topic(), message()) :: :ok
   def broadcast!(pubsub, topic, message) do
@@ -264,7 +274,8 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Raising version of `broadcast_from/4`.
+  Like `broadcast_from/4`, but raises `Combo.PubSub.BroadcastError` instead of
+  returning `{:error, reason}`.
   """
   @spec broadcast_from!(t(), pid(), topic(), message()) :: :ok
   def broadcast_from!(pubsub, from, topic, message) do
@@ -275,7 +286,8 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Raising version of `direct_broadcast/4`.
+  Like `direct_broadcast/4`, but raises `Combo.PubSub.BroadcastError` instead of
+  returning `{:error, reason}`.
   """
   @spec direct_broadcast!(t(), node_name(), topic(), message()) :: :ok
   def direct_broadcast!(pubsub, node_name, topic, message) do
@@ -286,7 +298,10 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Returns the node name of the pubsub server.
+  Returns the identifier the configured distribution module uses for the
+  current node.
+
+  Use this identifier with `direct_broadcast/4` to target the current node.
   """
   @spec node_name(t()) :: node_name()
   defdelegate node_name(pubsub), to: Distribution
