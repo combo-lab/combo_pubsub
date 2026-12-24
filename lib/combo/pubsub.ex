@@ -8,6 +8,8 @@ defmodule Combo.PubSub do
 
   ## When to use it
 
+  The following content is important!
+
   `Combo.PubSub` does not guarantee message delivery. Use it for real-time
   notifications when subscribers can tolerate missed messages or recover
   the latest state from another source.
