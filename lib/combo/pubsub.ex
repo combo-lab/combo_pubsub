@@ -1,43 +1,71 @@
 defmodule Combo.PubSub do
   @moduledoc """
-  Distributed Pub/Sub system.
+  Provides topic-based publish/subscribe messaging across nodes.
+
+  It uses Elixir's `Registry` to manage local subscriptions and
+  a configurable distribution module to forward messages between nodes.
 
   ## Getting started
 
-  To start a pubsub server, add `Combo.PubSub` to your supervision tree:
+  To start a PubSub server, add `Combo.PubSub` to your supervision tree:
 
       children = [
         # ...
         {Combo.PubSub, name: :my_pubsub}
       ]
 
-  You can now use the functions in this module to subscribe and broadcast
-  messages:
+  By default, messages go directly to each subscriber's mailbox. Here the
+  same process subscribes to a topic, broadcasts a message, and receives it:
 
       iex> alias Combo.PubSub
-
       iex> PubSub.subscribe(:my_pubsub, "user:123")
       :ok
-      iex> Process.info(self(), :messages)
-      {:messages, []}
-
       iex> PubSub.broadcast(:my_pubsub, "user:123", {:user_update, %{id: 123, name: "Shane"}})
       :ok
-      iex> Process.info(self(), :messages)
-      {:messages, [{:user_update, %{id: 123, name: "Shane"}}]}
+      iex> receive do
+      ...>   {:user_update, user} -> user
+      ...> end
+      %{id: 123, name: "Shane"}
 
-  ## Distribution
+  ## Configuration
 
-  The `:distribution` option controls how messages travel between nodes.
+  Pass options alongside `Combo.PubSub` in your supervision tree:
 
-  By default, `Combo.PubSub.Distribution.PG` is used. To implement a custom
-  distribution module, see `Combo.PubSub.Distribution`.
+      {Combo.PubSub,
+       name: :my_pubsub,
+       registry: [partitions: 4, group_by: :pid],
+       distribution: {Combo.PubSub.Distribution.PG, pool_size: 4}}
+
+    * `:name` (required) - the registered name of the PubSub server.
+    * `:registry` - options for the local subscription registry. Defaults to
+      `[]`. See the registry options below.
+    * `:distribution` - the module that distributes messages across nodes,
+      optionally paired with its options as `{module, options}`. Passing a
+      module alone is equivalent to passing `{module, []}`. Defaults to
+      `Combo.PubSub.Distribution.PG`.
+
+  ### Registry options
+
+    * `:partitions` - the number of local `Registry` partitions. Must be a
+      positive integer. Defaults to one partition for every four online
+      schedulers, rounded up.
+    * `:group_by` - partition subscriptions by subscriber `:pid` (default) or
+      topic `:key`. Use `:pid` for topics with many subscribers and `:key`
+      for many topics with few subscribers each. `:key` requires Elixir
+      v1.19 or later. See `Registry.start_link/1` for the trade-offs.
+
+  ### Distribution options
+
+  Each distribution module defines its own options.
+
+  See `Combo.PubSub.Distribution.PG` for the default module's options or
+  `Combo.PubSub.Distribution` to implement a custom distribution.
   """
 
   alias Combo.PubSub.Dispatcher
   alias Combo.PubSub.Distribution
 
-  @typedoc "The registered name of a PubSub server, such as `:my_pubsub`."
+  @typedoc "The registered name of a PubSub server, such as `:my_pubsub` or `MyPubSub`."
   @type t :: atom()
 
   @typedoc "A topic identifying a group of subscriptions, such as `\"users:123\"`."
@@ -55,7 +83,7 @@ defmodule Combo.PubSub do
   @typedoc "A distribution module, optionally paired with its startup options."
   @type distribution :: module() | {module(), keyword()}
 
-  @typedoc "A PubSub server startup option. See `child_spec/1` for defaults."
+  @typedoc "A PubSub server startup option. See the module documentation for defaults."
   @type option ::
           {:name, t()} | {:registry, [registry_option()]} | {:distribution, distribution()}
 
@@ -68,30 +96,9 @@ defmodule Combo.PubSub do
   end
 
   @doc """
-  Returns a child specification for pubsub with the given `options`.
+  Returns a child specification for starting a PubSub server.
 
-  The `:name` is required as part of `options`. The remaining options
-  are described below.
-
-  ## Options
-
-    * `:name` - the name of the pubsub server to be started.
-    * `:registry` - local subscription storage options, for example
-      `registry: [partitions: 4, group_by: :pid]`. See below.
-    * `:distribution` - a distribution module or `{module, options}` tuple, for example
-      `distribution: {Combo.PubSub.Distribution.PG, pool_size: 4}`. A module alone
-      uses an empty options list. Defaults to `Combo.PubSub.Distribution.PG`.
-      See the distribution module's documentation for supported options.
-
-  ## Registry options
-
-    * `:partitions` - a positive number of local `Registry` partitions.
-      Defaults to one partition for every four online schedulers, rounded up.
-    * `:group_by` - group subscriptions by subscriber `:pid` (default) or
-      topic `:key`. Use `:pid` for topics with many subscribers and `:key`
-      for many topics with few subscribers each. `:key` requires Elixir
-      v1.19 or later. See `Registry.start_link/1` for the trade-offs.
-
+  See the module documentation for configuration options.
   """
   @spec child_spec([option()]) :: Supervisor.child_spec()
   defdelegate child_spec(options), to: Combo.PubSub.Supervisor
