@@ -97,18 +97,6 @@ defmodule Combo.PubSub.Distribution.PG do
   A larger pool allows workers to process incoming broadcasts from
   different publishers concurrently.
 
-  ## Delivery semantics
-
-  Message delivery is best-effort and relies on the caller's current view
-  of process group membership.
-
-  A return value of `:ok` does not guarantee that a message was received.
-  Messages may be lost during node disconnections, worker restarts, or
-  membership synchronization.
-
-  If the target node has no known worker in the selected group, a direct
-  broadcast returns `:ok` without forwarding the message.
-
   ## Changing the pool size
 
   > #### Losting messages during rolling deployments {: .warning}

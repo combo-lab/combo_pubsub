@@ -1,9 +1,16 @@
 defmodule Combo.PubSub do
   @moduledoc """
-  Provides topic-based publish/subscribe messaging across nodes.
+  Provides topic-based publish/subscribe messaging between processes
+  on the same node or across a cluster.
 
   It uses Elixir's `Registry` to manage local subscriptions and
   a configurable distribution module to forward messages between nodes.
+
+  ## When to use it
+
+  `Combo.PubSub` does not guarantee message delivery. Use it for real-time
+  notifications when subscribers can tolerate missed messages or recover
+  the latest state from another source.
 
   ## Getting started
 
