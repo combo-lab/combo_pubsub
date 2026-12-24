@@ -19,7 +19,7 @@ end
 
 ## Usage
 
-For more information, see the [documentation](https://hexdocs.pm/combo_pubsub).
+For more information, see the [documentation](https://combo-pubsub.hexdocs.pm/Combo.PubSub.html).
 
 ## Testing
 
