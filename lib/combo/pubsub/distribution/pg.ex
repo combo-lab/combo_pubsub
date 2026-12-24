@@ -111,6 +111,12 @@ defmodule Combo.PubSub.Distribution.PG do
 
   ## Changing the pool size
 
+  > #### Losting messages during rolling deployments {: .warning}
+  >
+  > A staged rollout prevents message loss caused by incompatible pool sizes.
+  > But, messages can still be lost while nodes restart, network connections
+  > are interrupted, or group membership converges, etc.
+
   During a rolling deployment, nodes may temporarily run with different
   pool sizes. If a publisher selects a group that a remote node has not
   joined, that node will miss the broadcast.
