@@ -1,220 +1,181 @@
 defmodule Combo.PubSub.Distribution.PG do
   @moduledoc """
-  Distributes PubSub messages between connected nodes using Distributed Erlang
-  and `:pg`.
+  Distributes PubSub messages across connected nodes using Distributed
+  Erlang and Erlang's `:pg`.
 
-  The `:pool_size` option controls the number of PG workers per node
-  and defaults to `1`. The `:broadcast_pool_size` option sets the number of
-  groups used for broadcasting and defaults to `:pool_size`. Both sizes must
-  be positive integers, and `:broadcast_pool_size` must not exceed `:pool_size`.
+  This is the default distribution module for `Combo.PubSub`.
 
-  Configure the same `:pool_size` on all nodes, except during the staged migration
-  described below. Avoid deriving it from `System.schedulers_online/0`, since
-  nodes may have different numbers of schedulers.
+  ## Configuration
 
-  ## Safe migration for pool size
+  Configure the distribution through the `:distribution` option when
+  starting a PubSub server:
 
-  When you need to change the pool size in a running cluster, you can use the
-  `:broadcast_pool_size` option to ensure no messages are lost during the
-  migration.
+      {Combo.PubSub,
+       name: :my_pubsub,
+       distribution: {Combo.PubSub.Distribution.PG, pool_size: 4}}
+
+  The following options are supported:
+
+    * `:pool_size` - The number of workers started on each node.
+      Each worker joins a distinct process group. Defaults to `1`.
+
+    * `:broadcast_pool_size` - The number of process groups eligible
+      for outgoing broadcasts. Defaults to the value of `:pool_size`.
+
+  Both options must be positive integers, and `:broadcast_pool_size`
+  must not exceed `:pool_size`.
+
+  Configure the same `:pool_size` on all nodes, except when changing
+  the pool size in a running cluster. Avoid deriving it from
+  `System.schedulers_online/0`, as nodes may have different numbers
+  of schedulers.
+
+  ## How it works
+
+  Each PubSub server maintains its own `:pg` scope and a pool of workers
+  on each node. Workers with the same index across nodes join the same
+  process group.
+
+  For example, a cluster of three nodes with `pool_size: 3` has the
+  following layout:
+
+  | Process group | Node A   | Node B   | Node C   |
+  |---------------|----------|----------|----------|
+  | 1             | Worker 1 | Worker 1 | Worker 1 |
+  | 2             | Worker 2 | Worker 2 | Worker 2 |
+  | 3             | Worker 3 | Worker 3 | Worker 3 |
+
+  For each broadcast, the caller hashes its PID to select a single group
+  from `1` through `:broadcast_pool_size`. As long as `:broadcast_pool_size`
+  remains unchanged, broadcasts from the same process select the same group.
+
+  The caller forwards the message directly to the workers in the selected
+  group on remote nodes. Each worker then dispatches the message to local
+  subscribers.
+
+  The following diagram illustrates a broadcast from Node A that selects
+  group 2:
+
+  ```mermaid
+  flowchart LR
+      subgraph A["Node A"]
+          P[Publisher]
+          A1[Worker 1]
+          A2[Worker 2]
+          A3[Worker 3]
+          SA[Local subscribers]
+      end
+
+      subgraph B["Node B"]
+          B1[Worker 1]
+          B2[Worker 2]
+          B3[Worker 3]
+          SB[Local subscribers]
+      end
+
+      subgraph C["Node C"]
+          C1[Worker 1]
+          C2[Worker 2]
+          C3[Worker 3]
+          SC[Local subscribers]
+      end
+
+      P --> SA
+      P --> B2
+      P --> C2
+      B2 --> SB
+      C2 --> SC
+  ```
+
+  On the originating node, the caller dispatches the message directly to
+  local subscribers without going through a worker.
+
+  Direct broadcasts use the same group selection mechanism but forward
+  the message only to the worker on the specified node, which may be
+  the current node.
+
+  A larger pool allows workers to process incoming broadcasts from
+  different publishers concurrently.
+
+  ## Delivery semantics
+
+  Message delivery is best-effort and relies on the caller's current view
+  of process group membership.
+
+  A return value of `:ok` does not guarantee that a message was received.
+  Messages may be lost during node disconnections, worker restarts, or
+  membership synchronization.
+
+  If the target node has no known worker in the selected group, a direct
+  broadcast returns `:ok` without forwarding the message.
+
+  ## Changing the pool size
+
+  During a rolling deployment, nodes may temporarily run with different
+  pool sizes. If a publisher selects a group that a remote node has not
+  joined, that node will miss the broadcast.
+
+  Use `:broadcast_pool_size` to restrict group selection independently
+  of the number of workers available to receive messages. The following
+  rule must hold throughout the deployment:
+
+  > Every node must have a worker in every process group that any node
+  > can select for broadcasting.
 
   ### Increasing the pool size
 
-  Let's say we want to increase the pool size from `1` to `2` for two nodes.
+  Start the additional workers on all nodes before allowing publishers
+  to select the new groups.
 
-  1. All nodes running with `pool_size: 1`:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 1}}
-  ```
+  For example, to increase the pool size from `1` to `2`:
 
-  ```mermaid
-  graph TD
-      subgraph "Initial State"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-      end
-  ```
+  | Stage          | `:pool_size` | `:broadcast_pool_size` |
+  |----------------|--------------|------------------------|
+  | Initial        | 1            | 1                      |
+  | First rollout  | 2            | 1                      |
+  | Second rollout | 2            | 2                      |
 
-  2. All nodes running with new pool size but keep broadcasting on the old size:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
-  ```
+  1. Deploy the new pool size while keeping broadcasts on the existing
+     groups:
 
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node1"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-      end
-  ```
+         {Combo.PubSub,
+          name: :my_pubsub,
+          distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
 
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node2"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Receive]
-          end
-          A1 <--> B1
-      end
-  ```
+  2. Once all nodes have joined the new groups and membership has
+     converged, remove `:broadcast_pool_size` to allow broadcasts to
+     use the entire pool:
 
-  3. All nodes running with new pool size:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2}}
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node 1"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Receive]
-          end
-          A1 <--> B1
-          A2  --> B2
-      end
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node 2"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-          A2 <--> B2
-      end
-  ```
+         {Combo.PubSub,
+          name: :my_pubsub,
+          distribution: {Combo.PubSub.Distribution.PG, pool_size: 2}}
 
   ### Decreasing the pool size
 
-  Let's say we want to decrease the pool size from `2` to `1` for two nodes.
+  Restrict broadcasts to the remaining groups on all nodes before
+  removing workers.
 
-  1. All nodes running with `pool_size: 2`:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2}}
-  ```
+  For example, to decrease the pool size from `2` to `1`:
 
-  ```mermaid
-  graph TD
-      subgraph "Initial State"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Broadcast & Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-          A2 <--> B2
-      end
-  ```
+  | Stage          | `:pool_size` | `:broadcast_pool_size` |
+  |----------------|--------------|------------------------|
+  | Initial        | 2            | 2                      |
+  | First rollout  | 2            | 1                      |
+  | Second rollout | 1            | 1                      |
 
-  2. All nodes running with old pool size but keep broadcasting on the new size:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
-  ```
+  1. Restrict broadcasts to the new pool size while keeping all
+     existing workers:
 
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node 1"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Broadcast & Receive]
-          end
-          A1 <--> B1
-          A2 <--- B2
-      end
-  ```
+         {Combo.PubSub,
+          name: :my_pubsub,
+          distribution: {Combo.PubSub.Distribution.PG, pool_size: 2, broadcast_pool_size: 1}}
 
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node2"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-              A2[Worker 2<br/>Receive]
-          end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Receive]
-          end
-          A1 <--> B1
-      end
-  ```
+  2. Once all nodes are broadcasting only to the remaining groups,
+     reduce `:pool_size` and remove `:broadcast_pool_size`:
 
-  3. All nodes running with new pool size:
-  ```elixir
-  {Combo.PubSub,
-   name: :my_pubsub,
-   distribution: {Combo.PubSub.Distribution.PG, pool_size: 1}}
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node 1"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-               end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-              B2[Worker 2<br/>Receive]
-          end
-          A1 <--> B1
-      end
-  ```
-
-  ```mermaid
-  graph TD
-      subgraph "Deploy Node 2"
-          subgraph "Node 1"
-              A1[Worker 1<br/>Broadcast & Receive]
-           end
-          subgraph "Node 2"
-              B1[Worker 1<br/>Broadcast & Receive]
-           end
-          A1 <--> B1
-       end
-  ```
+         {Combo.PubSub,
+          name: :my_pubsub,
+          distribution: {Combo.PubSub.Distribution.PG, pool_size: 1}}
 
   """
 
