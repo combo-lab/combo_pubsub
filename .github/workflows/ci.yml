@@ -18,6 +18,7 @@ jobs:
     strategy:
       # Following matrix is maintained by following https://hexdocs.pm/elixir/compatibility-and-deprecations.html
       # And, only the most recent 3 versions of Elixir are involved.
+      # Besides, only Erlang/OTP 27 and later versions are tested.
       matrix:
         include:
           # Elixir v1.20
@@ -27,11 +28,8 @@ jobs:
           # Elixir v1.19
           - { elixir: "1.19.x", otp: "28.x" }
           - { elixir: "1.19.x", otp: "27.x" }
-          - { elixir: "1.19.x", otp: "26.x" }
           # Elixir v1.18
           - { elixir: "1.18.x", otp: "27.x" }
-          - { elixir: "1.18.x", otp: "26.x" }
-          - { elixir: "1.18.x", otp: "25.x" }
     steps:
       - uses: actions/checkout@v4
       - name: Setup Elixir
